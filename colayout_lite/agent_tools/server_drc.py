@@ -1,4 +1,4 @@
-"""Authorized region DRC over the existing isolated Calibre worker and raw report."""
+"""Authorized region DRC over an isolated native snapshot and raw report."""
 from collections import Counter
 import re
 from time import monotonic
@@ -74,7 +74,7 @@ def report(raw, workspace, profile, region_id):
                         'guidance': '按规则说明和标记坐标核对几何候选；候选关联不证明错误归属。原生实例内部或子模块内部问题需交给人处理。'})
     coverage = dict(raw.coverage)
     passed=waivers.assessment(raw)['passed']
-    return {'engine': 'calibre', 'coordinates': 'workspace_absolute_um', 'axis': 'x_right_y_up',
+    return {'engine': raw.engine, 'coordinates': 'workspace_absolute_um', 'axis': 'x_right_y_up',
             'completion_eligible':raw.region.bbox==workspace.local_data.regions[region_id].bbox,
             'check_scope':'region' if raw.region.bbox==workspace.local_data.regions[region_id].bbox else 'roi',
             'region_id': region_id, 'bounds_um': location(raw.region.bbox),

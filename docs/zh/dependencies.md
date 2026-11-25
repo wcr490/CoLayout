@@ -10,7 +10,7 @@
 - 固定提交：93be53e17da95913e1b252ceaf6e367050f2dc51，包版本 0.8.0。
 - 归档 URL 和 SHA-256：[锁定文件（JSON）](../../dependencies/bridge-lock.json)。
 - 原作者声明：[保留的 MIT 许可证原文（英文）](../../LICENSES/virtuoso-bridge-lite-MIT.txt)。
-- 本地修改：[Windows PID 兼容补丁（代码差异）](../../dependencies/patches/windows-pid-probe.patch)，只处理进程存活探测。
+- [Windows PID 兼容补丁](../../dependencies/patches/windows-pid-probe.patch)处理进程存活探测。[IC615 启动补丁](../../dependencies/patches/ic615-bridge-loader.patch)沿用无回调的字段默认值，并用 Python 自身的 `-u` 启动守护进程。
 
 Windows 的 os.kill(pid, 0) 不能安全地当作 Unix 式存在性探测。补丁改用只读进程查询和 GetExitCodeProcess；POSIX 分支不变，也不改变通信协议或 Virtuoso 操作。补丁包含上游上下文，因此保留上游 MIT 声明。
 

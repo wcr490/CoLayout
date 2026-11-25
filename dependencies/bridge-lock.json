@@ -11,6 +11,12 @@
       "patch": "dependencies/patches/windows-pid-probe.patch",
       "before_sha256": "543880c4a29d9eeb285346fac01367f37eba8e35c9fd2487468179db6288e415",
       "after_sha256": "959de07322bdb3d3e180bc96f1e3ef6bb83c1912eb29f9a6e58a1b76262c9aaf"
+    },
+    {
+      "file": "src/virtuoso_bridge/virtuoso/basic/resources/ramic_bridge.il",
+      "patch": "dependencies/patches/ic615-bridge-loader.patch",
+      "before_sha256": "c8f16ef23fcdb296640f7b28a00a547a54060d7d6723fae59752ec72e5c014a5",
+      "after_sha256": "bf474efab13b9f1a65971b86154de31c1401066db3aa52d030c392c92cd38871"
     }
   ]
 }

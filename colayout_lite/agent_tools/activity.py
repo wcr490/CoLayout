@@ -87,7 +87,7 @@ def outcome(response):
         applied=result.get('result',{})
         return '完成', (f"已采用生成结果 · {len(applied.get('created_uids',[]))} 个新对象" if applied.get('edit_applied') else '已核对并复用现有对象；未重复生成')
     if 'passed' in result:
-        if result.get('kind') == 'server_drc' or result.get('engine') == 'calibre':
+        if result.get('kind') == 'server_drc' or result.get('engine') in ('calibre', 'magic'):
             return ('通过', '服务器检查完成，当前反馈筛选下未发现活动错误') if result['passed'] else ('未通过', '服务器检查存在错误、覆盖不完整或结果已过期')
         summary=result.get('result',{}).get('summary')
         if summary:return ('通过' if result['passed'] else '未通过'),summary

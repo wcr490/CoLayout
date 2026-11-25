@@ -1,10 +1,11 @@
 """Native result decoding and transport checks; no circuit matching."""
+import re
 from ..model import LiteError
 from .models import (CircuitContext, LayoutConnectivity, LayoutInstance, NativeBinding,
                      NativeCheck, NativePathSegment, NativeParameter, ReferenceInstance, ReferenceScope, Terminal, ViewRef)
 
 
-def check_native_report(succeeded, report):
+def check_native_report(succeeded, report, *, ic615_target=None):
     """CAS returns command success, not equivalence. Preserve all diagnostics.
 
     IC618's verified clean report has only an opening and a closing line.
@@ -12,14 +13,25 @@ def check_native_report(succeeded, report):
     reinterpret its m/finger calculations or ignore categories of findings.
     """
     lines = [line.strip() for line in report.splitlines() if line.strip()]
-    complete = (succeeded and len(lines) >= 2 and
-                lines[0].startswith('*** Checking layout cellview ') and
-                lines[-1] == '*** Check Against Source complete. ***')
-    if not complete or len(lines) != 2:
+    provider = 'Cadence lxCheckAgainstSource'
+    opening = '*** Checking layout cellview '
+    diagnostics = lines[1:-1]
+    if ic615_target is not None:
+        library, cell = ic615_target
+        opening = f"*** Check Against Source on ('{library}' '{cell}' 'layout') - "
+        provider = 'Cadence IC615 Check Against Source'
+        # IC615 writes missing terminal messages to the file even when
+        # connectivity checks are disabled in the form. Preserve the raw
+        # report and reject every other diagnostic, including unbound devices.
+        missing_terminal = re.compile(r"INFO \(LX-1013\): Instance terminal '.+' is missing from layout instance '.+'\.")
+        diagnostics = [line for line in diagnostics if not missing_terminal.fullmatch(line)]
+    complete = (succeeded and len(lines) >= 2 and lines[0].startswith(opening)
+                and lines[-1] == '*** Check Against Source complete. ***')
+    if not complete or diagnostics:
         raise LiteError('NATIVE_CORRESPONDENCE_REJECTED',
             'Virtuoso 未确认器件对应关系完整；请在 Virtuoso 修复后重新导入。',
             native_report=report, command_succeeded=bool(succeeded))
-    return NativeCheck(report=report)
+    return NativeCheck(provider=provider, report=report)
 
 
 def terminals(rows):
@@ -74,8 +86,13 @@ def decode_context(raw, snapshot):
         pair_id = raw[7] if current else None
         if current and (not isinstance(pair_id,str) or not pair_id):
             raise ValueError('Missing paired export identity')
-        report = check_native_report(check[0], check[1])
-        if len(check) != 3 or not check[2]:
+        if len(check) == 4 and check[3] == 'ic615':
+            report = check_native_report(check[0], check[1], ic615_target=(snapshot.library,snapshot.cell))
+        elif len(check) == 3:
+            report = check_native_report(check[0], check[1])
+        else:
+            raise ValueError('Unknown native correspondence check')
+        if not check[2]:
             raise LiteError('SOURCE_CHANGED_DURING_READ', '原生查询期间源数据变化，请重新读取。')
         source = view_ref(source)
         logical = reference_instances(schematic_rows, current)

@@ -82,7 +82,7 @@ class DrcPanel(QWidget):
         self.run_button.setVisible(formal);self.cancel_button.setVisible(not formal or bool(self.job_id))
         self.cancel_button.setText('停止检查' if formal else '取消任务')
         self.dim.setText('突出显示检查结果' if formal else 'Dim 其他版图（突出 DRC）')
-        self.waiver_filter.setVisible(not formal or self.engine=='calibre' and bool(self.waived))
+        self.waiver_filter.setVisible(not formal or self.engine!='local' and bool(self.waived))
         if formal:self.filter.setCurrentIndex(0);self.waiver_filter.setCurrentIndex(0)
         for i,label in enumerate(('待处理问题','已忽略问题','全部问题') if formal else ('未 Waive','已 Waive','全部错误')):self.waiver_filter.setItemText(i,label)
         self.update_title()
@@ -150,13 +150,13 @@ class DrcPanel(QWidget):
         except Exception as exc:self.message.setText('区域坐标无效：'+str(exc));return False
 
     def retry_more_results(self):
-        if not self.result or self.result.engine!='calibre':return
+        if not self.result or self.result.engine=='local':return
         limits=self.result.coverage.get('result_limits',{})
         previous=max(limits.get('per_rule',10000),limits.get('retained_markers',10000))
         self.start('calibre',result_limit=min(1000000,max(50000,previous*5)))
 
     def start(self,engine,*,result_limit=None):
-        if engine=='calibre' and not getattr(self.window,'remote_enabled',True):
+        if engine!='local' and not getattr(self.window,'remote_enabled',True):
             self.message.setText('离线试用窗口不能执行服务器检查；请使用正式工作区。');return
         if self.job_id or self.window.busy or not self.window.editor:return
         self.engine=engine;self.update_title()
@@ -230,7 +230,7 @@ class DrcPanel(QWidget):
         self.result=result;self.region=result.region;self.engine=result.engine;self.update_title();self.stale=not result.is_current(self.window.editor.w,self.profile)
         self.run_button.setText('重新检查')
         limits=result.coverage.get('result_limits',{})
-        self.more_results.setVisible(result.engine=='calibre' and result.coverage.get('truncated',False)
+        self.more_results.setVisible(result.engine!='local' and result.coverage.get('truncated',False)
             and max(limits.get('per_rule',10000),limits.get('retained_markers',10000))<1000000)
         scale=result.dbu_per_micron
         for edit,value in zip(self.coords,(*result.region.bbox[0],*result.region.bbox[1])):edit.setText(f'{value/scale:.6f}')
@@ -246,13 +246,13 @@ class DrcPanel(QWidget):
             policy=waivers.load(self.result.technology_fingerprint,self.result.configuration_id)
         self.waived=waivers.assessment(self.result,policy)['waived_markers']
         if self.formal:
-            visible=self.result.engine=='calibre' and bool(self.waived);self.waiver_filter.setVisible(visible)
+            visible=self.result.engine!='local' and bool(self.waived);self.waiver_filter.setVisible(visible)
             if not visible:
                 self.waiver_filter.blockSignals(True);self.waiver_filter.setCurrentIndex(0);self.waiver_filter.blockSignals(False)
         self.populate();self.describe()
 
     def waive_selected(self):
-        if not self.result or self.result.engine!='calibre':
+        if not self.result or self.result.engine=='local':
             self.message.setText('Waive 设置用于服务器 DRC 报告。');return
         item=self.markers.currentItem();rule=item.data(Qt.ItemDataRole.UserRole).rule_id if item else self.filter.currentData()
         if not rule:self.message.setText('先选择一个错误或一种规则。');return
@@ -281,7 +281,7 @@ class DrcPanel(QWidget):
             self.details.setPlainText(coverage_text(self.result));return
         label='本地轻量' if self.result.engine=='local' else '服务器区域全规则'
         counts=len(self.result.markers);warning='；存在覆盖限制' if self.result.coverage.get('warnings') or self.result.coverage.get('truncated') else ''
-        summary=f'{counts-len(self.waived)} 未 Waive / {len(self.waived)} 已 Waive / {counts} 总计' if self.result.engine=='calibre' else f'{counts} 个标记'
+        summary=f'{counts-len(self.waived)} 未 Waive / {len(self.waived)} 已 Waive / {counts} 总计' if self.result.engine!='local' else f'{counts} 个标记'
         self.message.setText(('结果已过期，请重新检查。\n' if self.stale else '')+f'{label}完成：{summary}{warning}。区域检查不代表整芯片签核。')
         if not self.window.busy:self.window.status.setText(('DRC 结果已过期 · ' if self.stale else 'DRC 审阅 · ')+summary)
         self.message.setStyleSheet('color:#b87914' if self.stale else '')

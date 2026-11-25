@@ -100,6 +100,10 @@ class TechnologyProfile(Record):
             if set(shape.via_parameters)-set(vd['defaults']): raise LiteError('UNSUPPORTED_VIA_PARAMETER')
             if ('imp1Enc' in shape.via_parameters and not vd.get('implant1')) or ('imp2Enc' in shape.via_parameters and not vd.get('implant2')):
                 raise LiteError('VIA_IMPLANT_NOT_DEFINED')
+            effective=self.effective_via(shape)
+            if any(spacing<0 and effective[count]>1 for spacing,count in
+                    zip(effective['cutSpacing'],('cutColumns','cutRows'))):
+                raise LiteError('VIA_ARRAY_SPACING_REQUIRED','该工艺定义只提供单孔间距，阵列需要明确的合法间距。')
         elif shape.lpp not in self.writable_lpps: raise LiteError('LAYER_NOT_WRITABLE',str(shape.lpp))
         coords=list(shape.points)+list(shape.bbox or [])+([shape.origin] if shape.origin else [])
         if any(v % self.grid for p in coords for v in p): raise LiteError('OFF_GRID')

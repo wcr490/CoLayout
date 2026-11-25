@@ -65,7 +65,7 @@ class NativeBinding(Record):
 
 
 class NativeCheck(Record):
-    provider: Literal['Cadence lxCheckAgainstSource'] = 'Cadence lxCheckAgainstSource'
+    provider: Literal['Cadence lxCheckAgainstSource', 'Cadence IC615 Check Against Source'] = 'Cadence lxCheckAgainstSource'
     status: Literal['pass'] = 'pass'
     report: str
     scope: str = 'native instance correspondence; not physical routing, parameter comparison or LVS'

@@ -4,16 +4,19 @@
 
 procedure(lcConnRef(cv)
   let((ref)
-    ref=lxGetConnRef(cv)
-    ; IC618's empty strings mean same library/cell and the schematic view.
-    ; Explicit nonempty references are never replaced.
-    if(ref && car(ref)=="CELLVIEW" then
-      list("CELLVIEW"
-        if(nth(1 ref) && nth(1 ref)!="" then nth(1 ref) else cv~>libName)
-        if(nth(2 ref) && nth(2 ref)!="" then nth(2 ref) else cv~>cellName)
-        if(nth(3 ref) && nth(3 ref)!="" then nth(3 ref) else "schematic")
-        nth(4 ref))
-    else ref)))
+    if(isCallable('lxGetConnRef) then
+      ref=lxGetConnRef(cv)
+      ; IC618's empty strings mean same library/cell and the schematic view.
+      if(ref && car(ref)=="CELLVIEW" then
+        list("CELLVIEW"
+          if(nth(1 ref) && nth(1 ref)!="" then nth(1 ref) else cv~>libName)
+          if(nth(2 ref) && nth(2 ref)!="" then nth(2 ref) else cv~>cellName)
+          if(nth(3 ref) && nth(3 ref)!="" then nth(3 ref) else "schematic")
+          nth(4 ref))
+      else ref)
+    else
+      ref=lxGetLXInfo("srcView" cv)
+      when(ref list("CELLVIEW" ref~>libName ref~>cellName ref~>viewName nil)))))
 
 ; Sole reference write: preserve native source identity on a NEW private copy.
 ; ltClone enforces project boundary, private prefix and destination nonexistence.
@@ -124,8 +127,55 @@ procedure(lcReportText(path)
     unless(port error("NATIVE_REPORT_MISSING"))
     unwindProtect(progn(while(gets(line port) text=strcat(text line)) text) close(port))))
 
-procedure(lcCaptureNative(schematic layout lib cell token)
-  let((schCounter layCounter snapshot sourceRows sourcePorts hierarchy layoutRows source reportPath reportOK report context)
+; IC615 exposes Check Against Source through the Layout XL form. The fields
+; below are the native IC615 form fields recorded in the CIW log.
+unless(boundp('lcLegacyCasPath) lcLegacyCasPath=nil)
+unless(boundp('lcLegacyCasRestore) lcLegacyCasRestore=nil)
+
+procedure(lcLegacyCasSubmit(retries)
+  let((form values)
+    when(lcLegacyCasPath
+      if(boundp('casOptionsForm) && hiIsFormDisplayed(casOptionsForm) then
+        form=casOptionsForm
+        values=list(list(form->masterMismatches->masterMismatches t)
+          list(form->unboundInsts->unboundInsts t)
+          list(form->connMismatches->connMismatches nil)
+          list(form->paramsMismatches->paramsMismatches nil)
+          list(form->reportWindow->reportWindow nil)
+          list(form->casLogFileName lcLegacyCasPath)
+          list(form->casAppendToLogFile->casAppendToLogFile nil))
+        lcLegacyCasRestore=append(lcLegacyCasRestore
+          foreach(mapcar item values list(car(item) car(item)->value)))
+        foreach(item values car(item)->value=cadr(item))
+        hiFormDone(form)
+      else
+        when(retries>0 hiRegTimer(sprintf(nil "lcLegacyCasSubmit(%d)" retries-1) 2))))))
+
+procedure(lcLegacyCas(window path)
+  let((previous done field)
+    when(lcLegacyCasPath || (boundp('casOptionsForm) && hiIsFormDisplayed(casOptionsForm))
+      error("IC615_CHECK_AGAINST_SOURCE_BUSY"))
+    previous=hiGetCurrentWindow()
+    unwindProtect(
+      progn(
+        lcLegacyCasPath=path
+        when(boundp('casOptionsForm)
+          field=casOptionsForm->hideForm->hideForm
+          when(field
+            lcLegacyCasRestore=list(list(field field->value))
+            field->value=nil))
+        unless(hiSetCurrentWindow(window) error("IC615_LAYOUT_XL_WINDOW_REQUIRED"))
+        unless(hiRegTimer("lcLegacyCasSubmit(20)" 2) error("IC615_CHECK_TIMER_FAILED"))
+        done=lxHiVerifyDesign()
+        done && isFile(path))
+      progn(
+        lcLegacyCasPath=nil
+        foreach(item lcLegacyCasRestore car(item)->value=cadr(item))
+        lcLegacyCasRestore=nil
+        when(previous && member(previous hiGetWindowList()) hiSetCurrentWindow(previous))))))
+
+procedure(lcCaptureNative(schematic layout lib cell token @optional legacyWindow)
+  let((schCounter layCounter snapshot sourceRows sourcePorts hierarchy layoutRows source reportPath reportOK report context check)
     unless(layout~>libName==lib && layout~>cellName==cell error("NATIVE_CONTEXT_TARGET_MISMATCH"))
     lbCheckPath(schematic~>libName)
     schCounter=schematic~>modifiedCounter layCounter=layout~>modifiedCounter
@@ -144,27 +194,39 @@ procedure(lcCaptureNative(schematic layout lib cell token)
       error("SOURCE_CHANGED_DURING_READ"))
     ; Run CAS after acquisition: a failing check can add diagnostic markers.
     ; Return its report even then; it must not be masked by a counter error.
-    reportOK=lxCheckAgainstSource(schematic layout ?masterDiff t ?paramDiff nil
-      ?unboundInsts t ?connectivity nil ?nameDiff nil ?dummyDiff nil ?busTermDiff nil
-      ?logFileName reportPath ?appendToLog nil)
+    if(legacyWindow then reportOK=lcLegacyCas(legacyWindow reportPath)
+    else
+      reportOK=lxCheckAgainstSource(schematic layout ?masterDiff t ?paramDiff nil
+        ?unboundInsts t ?connectivity nil ?nameDiff nil ?dummyDiff nil ?busTermDiff nil
+        ?logFileName reportPath ?appendToLog nil))
     report=lcReportText(reportPath)
+    check=list(reportOK report
+      equal(schCounter schematic~>modifiedCounter) && equal(layCounter layout~>modifiedCounter)
+      && equal(sourceRows lcReferenceRows(schematic)) && equal(sourcePorts lcPorts(schematic))
+      && lcHierarchyStable(hierarchy))
+    when(legacyWindow check=append(check list("ic615")))
     context=list("colayout-context-native-5" source sourceRows sourcePorts
-      layoutRows lcPorts(layout) list(reportOK report
-        equal(schCounter schematic~>modifiedCounter) && equal(layCounter layout~>modifiedCounter)
-        && equal(sourceRows lcReferenceRows(schematic)) && equal(sourcePorts lcPorts(schematic))
-        && lcHierarchyStable(hierarchy)) token lcHierarchyRows(hierarchy))
+      layoutRows lcPorts(layout) check token lcHierarchyRows(hierarchy))
     list("colayout-paired-native-3" snapshot context)))
 
 procedure(lcWritePaired(lib cell schLib schCell schView token)
-  let((layout reference data path port)
+  let((layout reference data path port source window legacy)
     unless(rexMatchp("^[a-zA-Z0-9_-]+$" token) error("INVALID_FILE_TOKEN"))
     layout=lbView(lib cell) reference=lcConnRef(layout)
-    unless(reference && car(reference)=="CELLVIEW" error("NATIVE_CONNREF_REQUIRED"))
+    legacy=!isCallable('lxRunCmdInXL)
+    unless(reference && car(reference)=="CELLVIEW"
+      if(legacy then error("IC615_LAYOUT_XL_WINDOW_REQUIRED") else error("NATIVE_CONNREF_REQUIRED")))
     when(schLib
       unless(equal(list(schLib schCell schView) list(nth(1 reference) nth(2 reference) nth(3 reference)))
         error("NATIVE_SOURCE_REFERENCE_MISMATCH")))
-    data=lxRunCmdInXL(layout 'lcCaptureNative ?cmdArgs list(lib cell token)
-      ?editLayout nil ?editSchematic nil)
+    if(legacy then
+      source=lxGetLXInfo("srcView" layout)
+      window=car(setof(w hiGetWindowList() geGetWindowCellView(w)==layout))
+      unless(source && window error("IC615_LAYOUT_XL_WINDOW_REQUIRED"))
+      data=lcCaptureNative(source layout lib cell token window)
+    else
+      data=lxRunCmdInXL(layout 'lcCaptureNative ?cmdArgs list(lib cell token)
+        ?editLayout nil ?editSchematic nil))
     unless(data error("NATIVE_BINDER_UNAVAILABLE"))
     path=strcat(lbRoot "/.colayout-bridge/paired-" token ".sexpr")
     port=outfile(path) unless(port error("EXPORT_FILE_FAILED"))

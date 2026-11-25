@@ -50,6 +50,9 @@ class DrcFields:
         self.enabled=QCheckBox('启用服务器区域全规则检查');form.addRow(self.enabled)
         self.remote_fields={};defaults=RemoteConfig(deck_path='/path/to/foundry.drc',layer_map='/path/to/strmoutMap').model_dump()
         labels={'deck_path':'规则主文件','deck_sha256':'规则 SHA256','layer_map':'GDS 层映射','layer_map_sha256':'层映射 SHA256','calibre':'Calibre 可执行文件','strmout':'XStream 可执行文件','environment':'环境初始化脚本','halo_um':'区域上下文 µm','timeout_seconds':'每阶段超时秒数','max_results_per_rule':'单条规则结果上限'}
+        labels.update(magic='宿主机 Magic 可执行文件（可选）',magic_rcfile='宿主机 Magic 启动配置',
+            magic_pdk_root='宿主机 SKY130A 的 PDK_ROOT',magic_rcfile_sha256='Magic 启动配置 SHA256')
+        defaults.update(magic='',magic_rcfile='',magic_pdk_root='',magic_rcfile_sha256='')
         for key,value in defaults.items():
             field=QLineEdit(str(value));self.remote_fields[key]=field;form.addRow(labels[key],field)
             if key.endswith('sha256'):field.setReadOnly(True);field.setToolTip('由路径核对脚本生成；修改路径后在确认时重新核对。')
@@ -76,10 +79,10 @@ class DrcFields:
         self.describe_rule()
         self.halo.setText(str(profile.local_halo_um if profile else 2));self.max_markers.setText(str(profile.max_markers if profile else 10000));self.enabled.setChecked(bool(profile and profile.remote))
         values=profile.remote.model_dump() if profile and profile.remote else {k:'' for k in self.remote_fields}
-        for k,field in self.remote_fields.items():field.setText(str(values[k]))
+        for k,field in self.remote_fields.items():field.setText(str(values.get(k,'')))
         passed=(proof or {}).get('status')=='passed'
         self.local_status.setText(('已验证：故意错误可检出、修复后该错误消失。' if passed else '已有配置，尚未完成本次联合验证。' if profile else '缺少本地规则：由 Agent 读取真实工艺规则后填写。')+'\n本地检查是简化筛查，不覆盖完整 foundry 条件。')
-        self.remote_status.setText(('已验证：真实 Calibre 执行、报告解析和坐标回传。' if passed else '服务器配置待验证。')+'\n'+str((proof or {}).get('report','')))
+        self.remote_status.setText(('已验证：DRC 执行、报告解析和坐标回传。' if passed else '服务器配置待验证。')+'\n'+str((proof or {}).get('report','')))
 
     def describe_rule(self):
         row=self.rules.currentRow()
@@ -95,7 +98,7 @@ class DrcFields:
             data={key:self.rules.item(row,col).text().strip() for col,key in enumerate(self.columns)}
             data['other_layer']=data['other_layer'] or None;rows.append(Rule.model_validate(data))
         values={k:f.text().strip() for k,f in self.remote_fields.items()}
-        for path,checksum in [('deck_path','deck_sha256'),('layer_map','layer_map_sha256')]:
+        for path,checksum in [('deck_path','deck_sha256'),('layer_map','layer_map_sha256'),('magic_rcfile','magic_rcfile_sha256')]:
             if self.original and self.original.remote and values[path]!=getattr(self.original.remote,path):values[checksum]=''
         remote=RemoteConfig.model_validate(values) if self.enabled.isChecked() else None
         result=DrcProfile(id=self.original.id if self.original else self.technology.label+' DRC',technology_fingerprint=self.technology.native_fingerprint,configuration_id=self.technology.configuration_id,

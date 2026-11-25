@@ -8,7 +8,7 @@ def failure_text(state):
               'source_verification':'核对源版图', 'snapshot_preparation':'准备检查副本',
               'snapshot_commit':'应用并核对副本修改', 'remote_launch':'启动服务器任务',
               'export':'导出快照', 'waiting_for_export_verification':'核对导出',
-              'calibre':'执行 Calibre', 'report_download':'接收报告',
+              'calibre':'执行 Calibre', 'magic':'执行 Magic', 'report_download':'接收报告',
               'report_validation':'核对报告', 'result_save':'保存结果', 'local_check':'本地检查'}
     yes_no = lambda value: '是' if value is True else '否' if value is False else '未知'
     return '\n'.join([
@@ -38,7 +38,7 @@ def coverage_text(result):
     from .scope import HIERARCHY_POLICY, SERVER_BOUNDARY_POLICY
     text='点击问题可在画布定位，并查看规则说明。'
     text+='\n本地轻量检查通过仅表示支持的检查项通过。' if result.engine=='local' else '\n已检查所选操作区；区域检查不代表整芯片签核。'
-    if result.engine=='calibre' and result.coverage.get('boundary_policy')!=SERVER_BOUNDARY_POLICY:
+    if result.engine!='local' and result.coverage.get('boundary_policy')!=SERVER_BOUNDARY_POLICY:
         text+='\n此为旧版服务器检查报告，未按当前黑盒范围执行；请重新检查。'
     if result.coverage.get('scope'):
         scope=result.coverage['scope']

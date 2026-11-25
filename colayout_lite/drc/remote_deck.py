@@ -1,4 +1,4 @@
-"""Calibre 2019.3 region directives; also uploaded to the Python 3.6 server.
+"""Calibre region directives; also uploaded to the Python 3.6 server.
 
 Installed SVRF reference: Layout Windel / Layout Window Clip. CLIP NO drops
 wholly contained input objects and preserves whole boundary-crossing objects.
@@ -45,7 +45,7 @@ def build_deck(data, gds, cell, folder, window_um, maximum, waive_regions_um=())
     windows = validate_windows(waive_regions_um)
     validate_windows([window_um])
     # Never silently combine an unknown deck's filtering with our scope.
-    for pattern in [r'^\s*LAYOUT WINDOW\b', r'^\s*LAYOUT WINDEL\b']:
+    for pattern in [r'^[ \t]*LAYOUT[ \t]+WINDOW\b', r'^[ \t]*LAYOUT[ \t]+WINDEL\b']:
         if re.search(pattern, data, re.M | re.I):
             raise ValueError('Deck already defines region filtering; configure a clean deck')
     replacements = {
@@ -55,12 +55,13 @@ def build_deck(data, gds, cell, folder, window_um, maximum, waive_regions_um=())
         'DRC SUMMARY REPORT': '"' + folder + '/drc.summary"',
     }
     for key, value in replacements.items():
+        directive = r'[ \t]+'.join(key.split())
         data, count = re.subn(
-            r'^\s*' + key + r'\s+[^\n]+$', lambda _: key + ' ' + value, data, flags=re.M | re.I
+            r'^[ \t]*' + directive + r'[ \t]+[^\n]+$', lambda _: key + ' ' + value, data, flags=re.M | re.I
         )
         if count != 1:
             raise ValueError('Expected one ' + key + ' directive, got ' + str(count))
-    data = re.sub(r'^\s*DRC MAXIMUM RESULTS\s+[^\n]+$', '', data, flags=re.M | re.I)
+    data = re.sub(r'^[ \t]*DRC[ \t]+MAXIMUM[ \t]+RESULTS[ \t]+[^\n]+$', '', data, flags=re.M | re.I)
 
     def coords(bounds):
         return ' '.join(format(Decimal(str(v)), 'f') for v in bounds)
@@ -69,7 +70,7 @@ def build_deck(data, gds, cell, folder, window_um, maximum, waive_regions_um=())
     directives.extend('LAYOUT WINDEL ' + coords(bounds) for bounds in windows)
     directives.append('DRC MAXIMUM RESULTS ' + str(maximum))
     data, count = re.subn(
-        r'^\s*LAYOUT SYSTEM GDSII\s*$',
+        r'^[ \t]*LAYOUT[ \t]+SYSTEM[ \t]+GDSII[ \t]*\r?$',
         lambda _: 'LAYOUT SYSTEM GDSII\n' + '\n'.join(directives),
         data,
         flags=re.M | re.I,

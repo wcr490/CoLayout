@@ -49,12 +49,14 @@ def _held_run(w,technology,profile,region,job_id,folder,progress,waive_regions_u
 
 def _run(w,technology,profile,region,job_id,folder,progress,context,waive_regions_um,scope_info,result_limit=None):
     from virtuoso_bridge.virtuoso.layout import parse_xstream_log
-    from shapely import make_valid
     def checkpoint():
         if (folder/'cancel.flag').exists():raise LiteError('DRC_CANCELLED')
     checkpoint()
     validate_context(w,technology,profile)
     if profile.remote is None:raise LiteError('REMOTE_DRC_NOT_CONFIGURED')
+    use_magic=bool(profile.remote.magic)
+    if use_magic and waive_regions_um:
+        raise LiteError('DRC_MAGIC_EXCLUSIONS_UNSUPPORTED','Magic 检查完整 GDS，暂不支持从输入中排除黑盒几何。')
     per_rule=result_limit if result_limit is not None else profile.remote.max_results_per_rule
     retained=result_limit if result_limit is not None else profile.max_markers
     progress('preparing','正在核对服务器源版图…',stage='source_verification')
@@ -64,13 +66,30 @@ def _run(w,technology,profile,region,job_id,folder,progress,context,waive_region
     context['native']=a.native
     current,_=a.read(source.library,source.cell);require_unchanged(w,current)
     progress('preparing','正在复制检查快照，包含本地未同步修改…',stage='snapshot_preparation')
-    factory=a.create_validation_workspace if w.validation_only else a.create_workspace
+    # IC615 can run Check Against Source only in an existing Layout XL window.
+    # Recheck the real pair, then use an isolated geometry copy for stream-out.
+    legacy_pair=w.circuit and w.circuit.native_check.provider=='Cadence IC615 Check Against Source'
+    if legacy_pair:
+        reference=w.circuit.source
+        paired,_,circuit,connectivity=a.read_pair(source.library,source.cell,
+            schematic=(reference.library,reference.cell,reference.view))
+        require_unchanged(w,paired)
+    factory=a.create_validation_workspace if w.validation_only or legacy_pair else a.create_workspace
     private,p=factory(source.library,source.cell,label='PREVIEW_DRC')
     context['private']=private;checkpoint()
-    if w.operations:
-        progress('preparing','正在应用并核对检查副本的本地修改…',stage='snapshot_commit')
+    if w.operations or legacy_pair:
         from ..clone_draft import bind
-        private=a.commit(bind(w,private))
+        draft=bind(w,private)
+        if w.operations:
+            if legacy_pair:
+                from ..circuit.query import rebind_layout
+                # The clone has proven identical terminals, instances and nets.
+                # Retain the verified pair for region checks on the draft.
+                draft=draft.model_copy(update={
+                    'circuit':circuit,
+                    'layout_connectivity':rebind_layout(connectivity,draft.baseline)})
+            progress('preparing','正在应用并核对检查副本的本地修改…',stage='snapshot_commit')
+            private=a.commit(draft)
     if private.state!='clean':raise LiteError('DRC_SNAPSHOT_NOT_CLEAN')
     if private.baseline.dirty:
         raise LiteError('DRC_SNAPSHOT_NOT_SAVED','检查副本仍有未保存变化，未导出或执行 DRC。',stage='snapshot_save')
@@ -83,6 +102,7 @@ def _run(w,technology,profile,region,job_id,folder,progress,context,waive_region
     manifest={'job_id':job_id,'job_directory':remote,'allowed_root':a.native.config['allowed_remote_root'],
         'library':source.library,'cell':private.baseline.cell,'window_um':window,'remote':{**profile.remote.model_dump(),'max_results_per_rule':per_rule},
         'waive_regions_um':waive_regions_um}
+    if use_magic:manifest['export_only']=True
     write_json(folder/'manifest.json',manifest)
     for local,name in [(Path(__file__).with_name('remote_runner.py'),'runner.py'),
                        (Path(__file__).with_name('remote_deck.py'),'remote_deck.py'),(folder/'manifest.json','manifest.json')]:
@@ -105,7 +125,7 @@ def _run(w,technology,profile,region,job_id,folder,progress,context,waive_region
                 terminal=state['status'] in ('completed','failed','cancelled')
                 progress('processing' if terminal else state['status'],'正在接收并解析服务器报告…' if terminal else {'export':'后台导出版图快照…','calibre':'Calibre 正在执行区域全规则检查…','waiting_for_export_verification':'正在核对导出快照…'}.get(last_phase[0],last_phase[0]),
                          stage='report_download' if terminal else state.get('phase','remote_running'),
-                         drc_completed=state['status']=='completed')
+                         drc_completed=state['status']=='completed' and not use_magic)
             if state['status']=='exported' and not approved and not cancel_sent:
                 a.native.client.download_file(remote+'/xstream.log',str(folder/'xstream.log'))
                 log=parse_xstream_log((folder/'xstream.log').read_text(encoding='utf8',errors='replace'))
@@ -122,12 +142,39 @@ def _run(w,technology,profile,region,job_id,folder,progress,context,waive_region
         a.native.client.ssh_runner.run_command('touch -- '+shlex.quote(remote+'/cancel.flag'),timeout=10)
         raise LiteError('DRC_JOB_TIMEOUT')
     artifacts={'remote_directory':remote,'private_cell':private.baseline.cell}
-    for name in ['state.json','export.log','xstream.log','calibre.log','drc.summary','drc.results','region.drc']:
+    names=['state.json','export.log','xstream.log']
+    if not use_magic:names.extend(('calibre.log','drc.summary','drc.results','region.drc'))
+    for name in names:
         destination=folder/('remote-state.json' if name=='state.json' else name)
         result=a.native.client.download_file(remote+'/'+name,str(destination))
         if not result.errors:artifacts[name]=str(destination.resolve())
     write_json(folder/'remote-state.json',state)
     if state['status']!='completed':raise LiteError('DRC_CANCELLED' if state['status']=='cancelled' else 'DRC_ENGINE_FAILED',state.get('error',''))
+    if use_magic:
+        from .magic import check as check_magic, parse as parse_magic
+        checkpoint()
+        gds=folder/'layout.gds'
+        transfer=a.native.client.download_file(remote+'/layout.gds',str(gds))
+        if transfer.errors or not gds.is_file() or not gds.stat().st_size:
+            raise LiteError('DRC_GDS_DOWNLOAD_FAILED')
+        progress('running','Magic 正在检查 SKY130A GDS…',stage='magic')
+        report,log,hashes=check_magic(profile.remote,folder,gds,private.baseline.cell,checkpoint)
+        progress('processing','正在解析 Magic 标记…',stage='report_validation',drc_completed=True)
+        markers,geometry,counts,truncated,bounds,reported=parse_magic(
+            report.read_text(encoding='utf8'),private.baseline.cell,region,scale,retained,per_rule)
+        associated,warnings=_associate(w,technology,region,h,scope_info,markers,geometry)
+        coverage={'mode':'whole_layout_with_roi','layout_window_clip':False,'halo_um':h,
+            'rule_deck':'SKY130A drc(full)','rule_deck_executed':True,'boundary_policy':SERVER_BOUNDARY_POLICY,
+            'warnings':warnings,'truncated':truncated,'summary_results_generated':reported,'rule_counts':counts,
+            'result_limits':{'per_rule':per_rule,'retained_markers':retained},'waive_regions_um':[],
+            'source_deck_sha256':hashes['deck_sha256'],'magic_rcfile_sha256':hashes['magic_rcfile_sha256'],
+            'limitations':['检查整个 GDS，返回与操作区相交的标记。公开 SKY130A full 规则用于版图验证。']}
+        if scope_info is not None:coverage['scope']=scope_info
+        artifacts.update({path.name:str(path.resolve()) for path in (gds,report,log)})
+        return Result(job_id=job_id,engine='magic',**stamp(w),profile_digest=profile.fingerprint(),
+            technology_fingerprint=technology.native_fingerprint,configuration_id=technology.configuration_id,
+            dbu_per_micron=scale,region=region,context_bbox=bounds,markers=tuple(associated),coverage=coverage,
+            artifacts=artifacts,metrics={'seconds':perf_counter()-started,'markers':len(associated),'engine_exit':'completed'})
     if state.get('waiver_application')!=waiver_receipt(waive_regions_um):
         raise LiteError('DRC_WAIVER_RECEIPT_MISMATCH','服务器未确认按本次黑盒范围执行检查。')
     progress('processing','正在解析并核对服务器报告…',stage='report_validation',drc_completed=True)
@@ -144,14 +191,7 @@ def _run(w,technology,profile,region,job_id,folder,progress,context,waive_region
         return int(match.group(1))
     executed=summary_count('TOTAL DRC RuleChecks Executed');generated=summary_count('TOTAL DRC Results Generated')
     if executed<1:raise LiteError('DRC_NO_RULES_EXECUTED')
-    from .blackboxes import association_materials
-    physical,objects,warnings,roi,context_geometry=association_materials(w,technology,region,profile.remote.halo_um*scale,scope_info)
-    index=AssociationIndex(physical)
-    associated=[]
-    for marker,g in zip(markers,geometries,strict=True):
-        refs=associate(index,objects,make_valid(g).buffer(1))
-        associated.append(marker.model_copy(update={'objects':refs,'association':'geometric_candidates' if refs else 'none'}))
-    del geometries
+    associated,warnings=_associate(w,technology,region,h,scope_info,markers,geometries)
     coverage={'mode':'region_with_context','layout_window_clip':False,'halo_um':h,'rule_deck':'all enabled rules in configured main deck',
         'warnings':warnings,'truncated':counts['truncated'] or generated>counts['total_context_markers'] or any(r['stored']>=per_rule for r in counts['rules'].values()),
         'result_limits':{'per_rule':per_rule,'retained_markers':retained},
@@ -167,3 +207,18 @@ def _run(w,technology,profile,region,job_id,folder,progress,context,waive_region
     return Result(job_id=job_id,engine='calibre',**stamp(w),profile_digest=profile.fingerprint(),technology_fingerprint=technology.native_fingerprint,configuration_id=technology.configuration_id,
         dbu_per_micron=scale,region=region,context_bbox=((window[0]*scale,window[1]*scale),(window[2]*scale,window[3]*scale)),
         markers=tuple(associated),coverage=coverage,artifacts=artifacts,metrics={'seconds':perf_counter()-started,'markers':len(associated),'engine_exit':'completed'})
+
+
+def _associate(w,technology,region,halo_um,scope_info,markers,geometries):
+    from shapely import make_valid
+    from .blackboxes import association_materials
+
+    physical,objects,warnings,_,_=association_materials(
+        w,technology,region,halo_um*technology.dbu_per_micron,scope_info)
+    index=AssociationIndex(physical)
+    associated=[]
+    for marker,geometry in zip(markers,geometries,strict=True):
+        refs=associate(index,objects,make_valid(geometry).buffer(1))
+        associated.append(marker.model_copy(update={
+            'objects':refs,'association':'geometric_candidates' if refs else 'none'}))
+    return associated,warnings

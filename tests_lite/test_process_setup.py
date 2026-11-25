@@ -30,6 +30,26 @@ def test_width_measures_actual_m1_metal_not_cut_or_default(profile,monkeypatch):
     assert m['width_dbu']!=profile.vias['JOIN']['defaults']['cutWidth']
 
 
+def test_explicit_stack_accepts_reversed_native_via_and_preserves_single_cut_spacing(profile, monkeypatch):
+    data = profile.model_dump()
+    via = data['vias']['JOIN']
+    via['layer1'], via['layer2'] = via['layer2'], via['layer1']
+    defaults = via['defaults']
+    defaults['cutSpacing'] = [-defaults['cutWidth'], -defaults['cutHeight']]
+    reversed_profile = type(profile).model_validate(data)
+    pair = metal_pair(reversed_profile, ('wire_a', 'wire_b'))
+    snapshot, _ = sample(reversed_profile, monkeypatch, overrides=defaults)
+    via_shape = snapshot.objects['v'].shape
+    reversed_profile.check(via_shape)
+    assert measure_single_via(snapshot, reversed_profile, pair)['definition'] == 'JOIN'
+
+    array = Shape(kind='stdVia', via_definition='JOIN', origin=(0, 0), via_parameters={'cutRows': 2})
+    with pytest.raises(LiteError, match='VIA_ARRAY_SPACING_REQUIRED'):
+        reversed_profile.check(array)
+    spaced = array.model_copy(update={'via_parameters': {'cutRows': 2, 'cutSpacing': [400, 400]}})
+    reversed_profile.check(spaced)
+
+
 @pytest.mark.parametrize('kwargs',[{'overrides':{'cutRows':2}},{'group':'guard'}])
 def test_unsuitable_sample_is_rejected_not_guessed(profile,monkeypatch,kwargs):
     s,_=sample(profile,monkeypatch,**kwargs)

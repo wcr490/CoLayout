@@ -179,10 +179,10 @@ def test_first_ciw_load_requires_explicit_bootstrap(installation,monkeypatch):
     assert calls==[['start'],['bootstrap','--window','0x1']]
 
 
-def test_local_recovery_keeps_unknown_evidence_without_a_bridge_env(installation):
+def test_local_recovery_keeps_unknown_evidence_without_a_bridge_env(installation,monkeypatch):
     from colayout_lite.sync_recovery import restore_pending_state
-    from colayout_lite.transport import load_connection
-    from colayout_lite.paths import ROOT
+    from colayout_lite import transport
+    monkeypatch.setattr(transport,'ROOT',installation)
     w,p=load_document(bootstrap.settings()['document'])
     config=Path(w.connection_config)
     data=json.loads(config.read_text())
@@ -194,7 +194,7 @@ def test_local_recovery_keeps_unknown_evidence_without_a_bridge_env(installation
     saved.save(pending,portable=True)
     actual=restore_pending_state(w)
     assert actual.state=='indeterminate' and actual.last_result==saved.last_result
-    with pytest.raises(LiteError,match='BRIDGE_ENV_MISSING'):load_connection(config)
+    with pytest.raises(LiteError,match='BRIDGE_ENV_MISSING'):transport.load_connection(config)
 
 
 def test_client_folder_update_preserves_pending_identity_and_custom_files(installation,monkeypatch):

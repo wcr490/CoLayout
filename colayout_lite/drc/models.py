@@ -34,6 +34,10 @@ class RemoteConfig(Record):
     layer_map:str
     layer_map_sha256:str=''
     calibre:str='/path/to/calibre'
+    magic:str=Field(default='',exclude_if=lambda value:not value)
+    magic_rcfile:str=Field(default='',exclude_if=lambda value:not value)
+    magic_rcfile_sha256:str=Field(default='',exclude_if=lambda value:not value)
+    magic_pdk_root:str=Field(default='',exclude_if=lambda value:not value)
     strmout:str='/path/to/strmout'
     environment:str='/path/to/eda-environment.sh'
     halo_um:float=10
@@ -42,8 +46,15 @@ class RemoteConfig(Record):
     @model_validator(mode='after')
     def valid(self):
         if not isfinite(self.halo_um) or self.halo_um<=0 or self.timeout_seconds<1 or self.max_results_per_rule<1:raise ValueError('Invalid remote DRC limits')
-        for path in [self.deck_path,self.layer_map,self.calibre,self.strmout,self.environment]:
-            if not path.startswith('/') or any(c in path for c in ('\n','\r','\x00','"')):raise ValueError('Remote paths must be absolute and contain no quotes or newlines')
+        paths=[self.deck_path,self.layer_map,self.strmout,self.environment]
+        if self.magic:
+            paths.extend((self.magic,self.magic_rcfile,self.magic_pdk_root))
+        else:
+            paths.append(self.calibre)
+            if self.magic_rcfile or self.magic_rcfile_sha256 or self.magic_pdk_root:
+                raise ValueError('Magic configuration requires its executable')
+        for path in paths:
+            if not path.startswith('/') or any(c in path for c in ('\n','\r','\x00','"')):raise ValueError('DRC paths must be absolute and contain no quotes or newlines')
         return self
 
 
@@ -115,7 +126,7 @@ class Marker(Record):
 class Result(Record):
     schema_version:Literal['colayout-drc-result-1']='colayout-drc-result-1'
     job_id:str
-    engine:Literal['local','calibre']
+    engine:Literal['local','calibre','magic']
     status:Literal['completed','failed','cancelled']='completed'
     document_id:str
     document_revision:int
@@ -134,7 +145,7 @@ class Result(Record):
     metrics:dict[str,Any]=Field(default_factory=dict)
     def is_current(self,w,profile=None):
         from .scope import HIERARCHY_POLICY, SERVER_BOUNDARY_POLICY
-        if self.engine=='calibre' and self.coverage.get('boundary_policy')!=SERVER_BOUNDARY_POLICY:return False
+        if self.engine!='local' and self.coverage.get('boundary_policy')!=SERVER_BOUNDARY_POLICY:return False
         scope=self.coverage.get('scope',{})
         if scope and scope.get('selection_policy')!=HIERARCHY_POLICY:return False
         if scope.get('fingerprint'):

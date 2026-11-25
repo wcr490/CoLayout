@@ -45,7 +45,7 @@ class ProcessPackage(Record):
             raise LiteError('PROCESS_LAYER_WIDTHS_REQUIRED','请提供各金属层的默认线宽。')
         for layer in stack:default_width(p,layer)
         via=p.vias[p.editor_defaults['via_definition']]
-        if via.get('kind')!='stdViaDef' or via.get('cut_pattern') or (via.get('layer1'),via.get('layer2'))!=tuple(stack[:2]):
+        if via.get('kind')!='stdViaDef' or via.get('cut_pattern') or {via.get('layer1'),via.get('layer2')}!=set(stack[:2]):
             raise LiteError('PROCESS_DEFAULT_VIA_MISMATCH')
         if not d or not d.remote or not any(r.enabled for r in d.rules):
             raise LiteError('PROCESS_DRC_REQUIRED','统一配置需包含本地规则和服务器 DRC。')

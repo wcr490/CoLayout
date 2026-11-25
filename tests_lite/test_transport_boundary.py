@@ -9,6 +9,24 @@ from colayout_lite.model import LiteError
 from colayout_lite.transport import NativeTransport, load_connection
 
 
+def test_ic615_cas_accepts_only_the_selected_pair_and_documented_terminal_notice():
+    from colayout_lite.circuit.codec import check_native_report
+
+    opening = "*** Check Against Source on ('work' 'amp' 'layout') - timestamp ***"
+    close = "*** Check Against Source complete. ***"
+    terminal = "INFO (LX-1013): Instance terminal 'B' is missing from layout instance '|M0'."
+    report = "\n".join([opening, terminal, close])
+    result = check_native_report(True, report, ic615_target=('work', 'amp'))
+    assert result.provider == 'Cadence IC615 Check Against Source'
+    assert result.report == report
+    with pytest.raises(LiteError, match='NATIVE_CORRESPONDENCE_REJECTED'):
+        check_native_report(True, report, ic615_target=('work', 'different'))
+    unbound = "INFO (LX-1001): Schematic instance 'C0' has no corresponding layout instance."
+    with pytest.raises(LiteError, match='NATIVE_CORRESPONDENCE_REJECTED'):
+        check_native_report(True, "\n".join([opening, terminal, unbound, close]),
+                            ic615_target=('work', 'amp'))
+
+
 def result(status="success", errors=None, output="nil"):
     return SimpleNamespace(
         status=SimpleNamespace(value=status),
@@ -59,6 +77,38 @@ def test_failed_upload_never_executes_native_transaction(tmp_path):
     with pytest.raises(LiteError, match="NATIVE_ERROR"):
         native.transact("L", "C", {"request_id": "request"})
     assert len(list((tmp_path / "requests").glob("*.result.json"))) == 1
+
+
+def test_authentication_failure_discards_stale_client_after_recovery(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from colayout_lite import ui
+
+    monkeypatch.setattr(ui, "ROOT", tmp_path)
+    workspace = SimpleNamespace(id="draft", baseline=SimpleNamespace(library="L", cell="C"))
+    pending = SimpleNamespace(state="indeterminate")
+    state = tmp_path / "state"
+    (state / "workspaces").mkdir(parents=True)
+    (state / "workspaces/draft.json").touch()
+    stale = SimpleNamespace(state=state, load_workspace=Mock(return_value=pending))
+    replacement = SimpleNamespace(native=SimpleNamespace())
+    host = SimpleNamespace(
+        editor=SimpleNamespace(w=workspace), adapter=stale, job=None,
+        connection_config="connection.json", refresh_process_choices=Mock(),
+        status=Mock(), diagnostics=Mock(), activity=Mock(), save_local=Mock(),
+        controls=Mock(),
+    )
+    pending.last_result = {}
+    monkeypatch.setattr(ui, "NativeTransport", Mock())
+    monkeypatch.setattr(ui, "Adapter", Mock(return_value=replacement))
+
+    ui.Window.error(host, ("Bridge authentication failed: bridge token required", ""))
+
+    stale.load_workspace.assert_called_once_with("draft")
+    assert host.editor.w is pending
+    host.save_local.assert_called_once()
+    assert host.adapter is None
+    ui.Adapter.assert_not_called()
+    assert ui.Window.native(host) is replacement
 
 
 def test_config_missing_env_fails_before_client_creation(tmp_path, monkeypatch):

@@ -24,9 +24,12 @@ def check():
     if versions.get('virtuoso-bridge')!=lock['version']:errors.append('Bridge version differs from the dependency lock.')
     try:
         from virtuoso_bridge.transport import tunnel
-        actual=hashlib.sha256(Path(tunnel.__file__).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
-        if actual!=lock['patches'][0]['after_sha256']:errors.append('Bridge compatibility source differs from the audited lock.')
-    except ImportError:errors.append('Bridge is unavailable.')
+        package=Path(tunnel.__file__).parents[1]
+        for patch in lock['patches']:
+            relative=patch['file'].removeprefix('src/virtuoso_bridge/')
+            actual=hashlib.sha256((package/relative).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
+            if actual!=patch['after_sha256']:errors.append('Bridge compatibility source differs from the audited lock: '+relative)
+    except (ImportError,OSError):errors.append('Bridge is unavailable or incomplete.')
     skills={}
     for name in ('colayout-pdk','colayout-layout-agent','virtuoso'):
         path=ROOT/'.agents/skills'/name/'SKILL.md'

@@ -19,7 +19,12 @@ def settings_key(profile):
 def probe(profile,connection):
     if profile.remote is None:raise LiteError('REMOTE_DRC_NOT_CONFIGURED')
     native=NativeTransport(connection);r=profile.remote;hashes={}
-    for key in ['deck_path','layer_map','calibre','strmout','environment']:
+    if r.magic:
+        from .magic import hashes as magic_hashes
+        hashes.update(magic_hashes(r))
+    keys=['layer_map','strmout','environment']
+    if not r.magic:keys.extend(('deck_path','calibre'))
+    for key in keys:
         path=getattr(r,key);flag='-x' if key in ('calibre','strmout') else '-r'
         check=native.client.ssh_runner.run_command('test '+flag+' '+shlex.quote(path),timeout=15)
         if check.returncode:raise LiteError('DRC_PATH_UNAVAILABLE',path)
@@ -98,7 +103,8 @@ def validate(profile,technology,connection,library,cell,folder,progress=lambda s
             if any(m.bbox[1][0]<region.bbox[0][0] or m.bbox[0][0]>region.bbox[1][0] or
                    m.bbox[1][1]<region.bbox[0][1] or m.bbox[0][1]>region.bbox[1][1] for m in hits):
                 raise LiteError('PDK_DRC_COORDINATES')
-            if engine=='remote' and not result.coverage.get('rule_checks_executed'):raise LiteError('PDK_DRC_NO_RULES_EXECUTED')
+            if engine=='remote' and not (result.coverage.get('rule_checks_executed') or
+                    result.coverage.get('rule_deck_executed')):raise LiteError('PDK_DRC_NO_RULES_EXECUTED')
             report['checks'].append({'engine':engine,'case':name,'passed':True,'probe_hits':len(hits),
                 'coordinate_witness':bool(hits),'rule_name_mapping_required':False,
                 'raw_markers':len(result.markers),'report':str((folder/(name+'-'+engine+'.json')).resolve()),

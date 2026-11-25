@@ -15,7 +15,7 @@ def metal_pair(profile, explicit=None):
         if v['layer1'] in metals and v['layer2'] in metals
     }
     if explicit:
-        if tuple(explicit) not in edges:
+        if tuple(explicit) not in edges and tuple(reversed(explicit)) not in edges:
             raise LiteError('METAL_PAIR_NOT_IN_TECHNOLOGY')
         return tuple(explicit)
     bottom = metals - {b for a, b in edges}
@@ -41,7 +41,7 @@ def measure_single_via(snapshot, profile, pair, via_uid=None):
         if (
             vd.get('kind') != 'stdViaDef'
             or vd.get('cut_pattern')
-            or (vd['layer1'], vd['layer2']) != pair
+            or {vd['layer1'], vd['layer2']} != set(pair)
         ):
             continue
         params = profile.effective_via(o.shape)

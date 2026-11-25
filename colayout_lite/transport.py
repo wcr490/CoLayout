@@ -28,6 +28,7 @@ NATIVE_SCRIPTS = (
     "guard_recipes.il",
     "mpp.il",
     "circuit.il",
+    "clone_identity.il",
     "process_read.il",
     "temporary.il",
 )
@@ -254,6 +255,18 @@ class NativeTransport:
             "bytes": path.stat().st_size,
         }
         return result
+
+    def inspect_clone_uids(self, library, cell):
+        token = uuid4().hex
+        reply = self.call('lcWriteCloneUidEvidence', library, cell, token)
+        if reply is None:
+            return None
+        return self._parse_export(self._download_export(reply, f'{token}.clone-ids.sexpr'))
+
+    def repair_clone_uids(self, library, cell, counter, reference, bindings, plan):
+        token = uuid4().hex
+        self._upload_request(token, [counter, reference, bindings, plan])
+        return self.call('lcRunCloneUidRepair', library, cell, token)
 
     def read_pair(self, library, cell, schematic=None):
         """One fixed native export and one download for both views and bindings."""

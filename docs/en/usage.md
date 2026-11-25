@@ -49,6 +49,8 @@ Local `spacing` does not distinguish same-net/different-net geometry or compare 
 
 The APP automatically maintains its internal working document and recovery records. Explicit Save / Save As creates or updates the user's portable JSON archive. Later editing does not continuously rewrite that archive.
 
+After using SynchronousClone or copying metal shapes in Virtuoso, save the Layout and use Read in the existing workspace. CoLayout checks for copied object IDs, restores device IDs from native schematic bindings, and identifies copied shapes from native group membership and prior geometry before assigning new IDs. Existing objects keep their region membership, and new figures are imported according to the current region boundaries. An ambiguous identity is reported without changing the IDs.
+
 The Agent workspace save API creates a standalone snapshot; load follows the same semantics as opening a saved workspace in the UI, with a backup first. Loading replaces the whole current document and requires idle sessions/jobs and no unresolved native transaction. It does not synchronize to Virtuoso.
 
 For an unknown request outcome, preserve the original request ID/body and pending file. Query/reconcile it; do not send a new create request. For an uncertain native write, preserve the receipt and use the recovery flow. Never remove evidence to make an error disappear.
@@ -63,6 +65,8 @@ For an unknown request outcome, preserve the original request ID/body and pendin
 | Ctrl+Z or U | Undo |
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Ctrl + wheel | Change the hierarchy peek level |
+| Drag with the right or middle button held | Pan the canvas until release |
+| Right-click the canvas | Open the canvas menu on release |
 | Esc | Cancel the current interaction |
 
 Shortcuts are configurable in the UI. Text fields keep text-editing behavior. Panel buttons toggle their corresponding panels; auto-routing is available through View rather than the main toolbar.

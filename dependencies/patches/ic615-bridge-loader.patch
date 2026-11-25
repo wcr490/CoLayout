@@ -1,0 +1,48 @@
+diff --git a/src/virtuoso_bridge/virtuoso/basic/resources/ramic_bridge.il b/src/virtuoso_bridge/virtuoso/basic/resources/ramic_bridge.il
+--- a/src/virtuoso_bridge/virtuoso/basic/resources/ramic_bridge.il
++++ b/src/virtuoso_bridge/virtuoso/basic/resources/ramic_bridge.il
+@@ -248,7 +248,7 @@
+             ; Use "env -u" to strip Virtuoso's LD_LIBRARY_PATH / LD_PRELOAD
+             ; so the system Python links against its own libs, not Virtuoso's
+             ; bundled (and often incompatible) copies.
+-            RBIpc = ipcBeginProcess(sprintf(nil "/usr/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD stdbuf -oL %s -u %L %L %L" RBPython RBDPath host RBPort) "" 'RBIpcDataHandler 'RBIpcErrHandler 'RBIpcFinishHandler logpath)
++            RBIpc = ipcBeginProcess(sprintf(nil "/usr/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD %s -u %L %L %L" RBPython RBDPath host RBPort) "" 'RBIpcDataHandler 'RBIpcErrHandler 'RBIpcFinishHandler logpath)
+         )
+         printf("[RAMIC Bridge ipc=%L] launching daemon (bind=%s:%d) at (%s)\n"
+             RBIpc
+@@ -380,15 +380,13 @@
+     ?name 'RBMIntPort
+     ?prompt "Port"
+     ?value RBPort
+-    ?defValue RBPort
+-    ?callback nil)
++    ?defValue RBPort)
+
+ RBMBolLocal = hiCreateBooleanButton(
+     ?name 'RBMBolLocal
+     ?buttonText "Local connect only (127.0.0.1)"
+     ?value RBLocal
+-    ?defValue RBLocal
+-    ?callback nil)
++    ?defValue RBLocal)
+
+ ; ----------------------------------------------------------------------
+ ; Options section -- three boolean toggles, one per row.
+@@ -402,15 +400,13 @@
+     ?name 'RBMBolEcho
+     ?buttonText "Echo bridging string"
+     ?value RBEcho
+-    ?defValue RBEcho
+-    ?callback nil)
++    ?defValue RBEcho)
+
+ RBMBolLog = hiCreateBooleanButton(
+     ?name 'RBMBolLog
+     ?buttonText sprintf(nil "Daemon log (%s)" RBLogPath)
+     ?value RBDLog
+-    ?defValue RBDLog
+-    ?callback nil)
++    ?defValue RBDLog)
+
+ ; ----------------------------------------------------------------------
+ ; Apply -- commits the form's checkbox / port edits back to SKILL

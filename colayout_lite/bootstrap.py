@@ -24,7 +24,7 @@ def default_agent_folder():
 def settings():
     path = installation_path()
     if not path.is_file():
-        raise LiteError('SETUP_REQUIRED', 'Run setup.ps1 first / 请先执行 setup.ps1。')
+        raise LiteError('SETUP_REQUIRED', 'Run setup.sh (Linux) or setup.ps1 (Windows) first.')
     return json.loads(path.read_text(encoding='utf8'))
 
 
@@ -58,7 +58,7 @@ def initialize():
     folder = default_agent_folder()
     write_json_atomic(path, {
         'schema_version': 'colayout-installation-1', 'project_root': str(ROOT), 'app_root': str(ROOT),
-        'python_executable': str(Path(sys.executable).resolve()), 'document': str(document),
+        'python_executable': str(Path(sys.executable).absolute()), 'document': str(document),
         'test_kit': str(folder), 'workspace_archive_root': str(folder / 'workspaces'),
         'workspace_import_roots': [str(folder / 'workspaces')]})
     return {'initialized': True, 'existing': False, 'installation': str(path),
@@ -109,7 +109,7 @@ def environment():
     from dotenv import dotenv_values
     cfg_path = ROOT / 'config/colayout_lite.json'
     if not cfg_path.is_file():
-        raise LiteError('SETUP_REQUIRED', 'Run setup.ps1 first.')
+        raise LiteError('SETUP_REQUIRED', 'Run setup.sh (Linux) or setup.ps1 (Windows) first.')
     cfg = json.loads(cfg_path.read_text(encoding='utf8'))
     env = (ROOT / cfg['bridge_env']).resolve()
     if not env.is_file():
@@ -133,7 +133,7 @@ def doctor():
     try:
         result = subprocess.run(args, capture_output=True, text=True, timeout=15)
     except FileNotFoundError:
-        raise LiteError('SSH_CLIENT_MISSING', 'Install the Windows OpenSSH client and retry.')
+        raise LiteError('SSH_CLIENT_MISSING', 'Install the OpenSSH client and retry.')
     except subprocess.TimeoutExpired:
         raise LiteError('SSH_UNREACHABLE', 'Check server address, VPN, firewall and SSH configuration.')
     if result.returncode:

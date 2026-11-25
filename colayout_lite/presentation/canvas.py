@@ -18,6 +18,9 @@ class Canvas(PreviewView):
 
     def __init__(self, scene):
         super().__init__(scene)
+        self._pan_last = None
+        self._pan_button = None
+        self._pan_started = False
         self.setObjectName('layoutCanvas')
         self.setBackgroundBrush(QColor('#090c10'))
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -34,10 +37,6 @@ class Canvas(PreviewView):
         self.human = None
         self.selection_ui = None
         self._normal_press = None
-        self._pan_last = None
-        self._pan_button = None
-        self._pan_started = False
-        self._suppress_context_menu = False
         self._preview_press = False
         from ..box_capture import BoxCapture
 
@@ -104,8 +103,8 @@ class Canvas(PreviewView):
             self._pan_last = QPointF(event.position())
             self._pan_button = event.button()
             self._pan_started = event.button() == Qt.MouseButton.MiddleButton
-            self._suppress_context_menu = False
-            if self._pan_started:self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            if self._pan_started:
+                self.setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
             return
         if self.region_select and event.button() == Qt.MouseButton.LeftButton:
@@ -134,10 +133,10 @@ class Canvas(PreviewView):
             from ..camera import pan_by
 
             if not self._pan_started:
-                if (event.position()-self._pan_last).manhattanLength()<QApplication.startDragDistance():
-                    event.accept();return
-                self._pan_started=True
-                self._suppress_context_menu=True
+                if (event.position() - self._pan_last).manhattanLength() < QApplication.startDragDistance():
+                    event.accept()
+                    return
+                self._pan_started = True
                 self.setCursor(Qt.CursorShape.ClosedHandCursor)
             pan_by(self, event.position() - self._pan_last)
             self._pan_last = QPointF(event.position())
@@ -161,13 +160,13 @@ class Canvas(PreviewView):
 
     def mouseReleaseEvent(self, event):
         if event.button() == self._pan_button and self._pan_last is not None:
-            self._pan_last = None
-            self._pan_button = None
-            if self.region_select:
-                self.setCursor(Qt.CursorShape.CrossCursor)
-            else:
-                self.unsetCursor()
+            clicked = (event.button() == Qt.MouseButton.RightButton and not self._pan_started
+                       and (event.position() - self._pan_last).manhattanLength() < QApplication.startDragDistance())
+            self._finish_pan()
             event.accept()
+            pos = event.position().toPoint()
+            if clicked and self.contextMenuPolicy() == Qt.ContextMenuPolicy.CustomContextMenu and self.viewport().rect().contains(pos):
+                self.customContextMenuRequested.emit(pos)
             return
         if event.button() != Qt.MouseButton.LeftButton:
             super().mouseReleaseEvent(event)
@@ -208,30 +207,55 @@ class Canvas(PreviewView):
             self.inspection_clicked.emit(pt.x(), -pt.y())
         self._normal_press = None
 
+    def _finish_pan(self):
+        if self._pan_button is None:
+            return False
+        self._pan_button = None
+        self._pan_last = None
+        self._pan_started = False
+        if self.region_select:
+            self.setCursor(Qt.CursorShape.CrossCursor)
+        else:
+            self.unsetCursor()
+        return True
+
+    def focusOutEvent(self, event):
+        self._finish_pan()
+        super().focusOutEvent(event)
+
     def viewportEvent(self, event):
-        # CustomContextMenu dispatch bypasses contextMenuEvent, so consume the
-        # gesture's OS menu event before Qt emits customContextMenuRequested.
-        if (event.type()==QEvent.Type.ContextMenu and
-                event.reason()==QContextMenuEvent.Reason.Mouse and self._suppress_context_menu):
-            self._suppress_context_menu=False
-            event.accept();return True
+        kind = event.type()
+        if kind == QEvent.Type.UngrabMouse or (
+            kind in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+            and self._pan_button is not None and not (event.buttons() & self._pan_button)
+        ):
+            self._finish_pan()
+        # Qt can request a mouse menu on press or release. A short right-click
+        # opens it only after clearing the pan state in mouseReleaseEvent.
+        if (kind == QEvent.Type.ContextMenu and event.reason() == QContextMenuEvent.Reason.Mouse
+                and self.contextMenuPolicy() == Qt.ContextMenuPolicy.CustomContextMenu):
+            event.accept()
+            return True
         return super().viewportEvent(event)
 
     def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape and self.region_select:
-            self.region_select = False
-            self.region_cancelled.emit()
-            self.setCursor(Qt.CursorShape.ArrowCursor)
-            event.accept()
-            return
         if event.key() == Qt.Key.Key_Escape:
+            if self._finish_pan():
+                event.accept()
+                return
+            if self.region_select:
+                self.region_select = False
+                self.region_cancelled.emit()
+                self.setCursor(Qt.CursorShape.ArrowCursor)
+                event.accept()
+                return
             self._normal_press = None
             self._preview_press = False
             self.inspection_clear.emit()
         super().keyPressEvent(event)
 
     def mouseDoubleClickEvent(self, event):
-        if self.region_select:
+        if self.region_select or event.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton):
             self.mousePressEvent(event)
             return
         self._preview_press = False

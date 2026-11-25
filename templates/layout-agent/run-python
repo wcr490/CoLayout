@@ -1,0 +1,20 @@
+#!/usr/bin/env -S python3 -I -S
+"""Use the published interpreter to run the standard-library client."""
+import json
+import os
+from pathlib import Path
+import sys
+
+kit = Path(__file__).resolve().parent
+try:
+    installation = json.loads((kit / 'installation.json').read_text(encoding='utf8'))
+    if (installation.get('schema_version') != 'colayout-customer-runtime-1'
+            or installation.get('connection_mode') != 'local-descriptor'):
+        raise ValueError('Ask the setup agent to update the local installation.json.')
+    python = Path(installation['python_executable'])
+    if not python.is_absolute():
+        raise ValueError('python_executable must be absolute.')
+    os.chdir(kit)
+    os.execv(python, [str(python), '-E', '-S', '-X', 'utf8', *sys.argv[1:]])
+except (OSError, ValueError, KeyError) as exc:
+    sys.exit(str(exc))

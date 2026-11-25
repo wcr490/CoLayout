@@ -16,17 +16,18 @@ def job_folder(job_id):
 
 
 def start(w,technology,profile,region,engine,*,scope_id=...,result_limit=None):
-    if result_limit is not None and (type(result_limit) is not int or not 1000<=result_limit<=1000000 or engine!='calibre'):
+    if result_limit is not None and (type(result_limit) is not int or not 1000<=result_limit<=1000000 or engine=='local'):
         raise LiteError('INVALID_DRC_RESULT_LIMIT')
-    if engine not in ('local','calibre'):raise LiteError('UNKNOWN_DRC_ENGINE')
+    if engine not in ('local','calibre','magic'):raise LiteError('UNKNOWN_DRC_ENGINE')
     if w.state in ('submitting','indeterminate','conflict'):raise LiteError('DRC_WORKSPACE_REQUIRES_RECOVERY')
     validate_context(w,technology,profile)
-    if engine=='calibre' and profile.remote is None:raise LiteError('REMOTE_DRC_NOT_CONFIGURED')
+    if engine!='local' and profile.remote is None:raise LiteError('REMOTE_DRC_NOT_CONFIGURED')
     remote_scope={}
-    if engine=='calibre':
+    if engine!='local':
         from .blackboxes import server_scope
         windows,scope=server_scope(w,technology,region,scope_id)
         remote_scope={'waive_regions_um':windows,'scope':scope}
+        engine='magic' if profile.remote.magic else 'calibre'
     uid=uuid4().hex;folder=job_folder(uid);folder.mkdir(parents=True)
     w.save(folder/'workspace.json');technology.save(folder/'technology.json');profile.save(folder/'profile.json')
     request={'job_id':uid,'engine':engine,'region':region.model_dump(),'document_id':w.id,'revision':w.revision}

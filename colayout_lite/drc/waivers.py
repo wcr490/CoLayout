@@ -24,7 +24,7 @@ class WaiverPolicy(Record):
         return self.match(marker.rule_id,marker.message,engine)
 
     def match(self,rule_id,message,engine):
-        if not self.enabled or engine!='calibre':return ()
+        if not self.enabled or engine not in ('calibre','magic'):return ()
         found=['rule:'+r for r in self.rule_ids if r.casefold()==rule_id.casefold()]
         # Match visible rule content, not source paths or global deck titles.
         body='\n'.join(s for s in message.splitlines() if not s.lower().startswith(('rule file pathname:','rule file title:')))
@@ -55,9 +55,10 @@ def assess(rows,policy,engine,coverage,status='completed'):
         total+=1
         if reasons:=policy.match(rule_id,message,engine):waived[ident]=list(reasons)
     decision={'total_count':total,'active_count':total-len(waived),'waived_count':len(waived),'waived_markers':waived}
-    if engine=='calibre':
+    if engine in ('calibre','magic'):
+        executed=coverage.get('rule_checks_executed') if engine=='calibre' else coverage.get('rule_deck_executed')
         complete=(status=='completed' and not coverage.get('warnings') and not coverage.get('truncated',False)
-                  and bool(coverage.get('rule_checks_executed')))
+                  and bool(executed))
         decision.update(coverage_complete=bool(complete),passed=bool(complete and total==len(waived)))
     return decision
 

@@ -11,6 +11,19 @@ from colayout_lite.drc.rdb import parse
 from colayout_lite.geometry import shape_figure,ORIENT
 
 
+def test_region_deck_accepts_legacy_directive_spacing():
+    from colayout_lite.drc.remote_deck import build_deck
+
+    source = ('LAYOUT   PATH "old.gds"\nLAYOUT\tPRIMARY "old"\n'
+              'DRC RESULTS\tDATABASE "old.db"\nDRC SUMMARY  REPORT  "old.log"\n'
+              'LAYOUT SYSTEM\t GDSII\nDRC  MAXIMUM RESULTS 100\n')
+    deck = build_deck(source, '/job/new.gds', 'amp', '/job', [0, 0, 1, 1], 1000)
+    assert 'LAYOUT PATH "/job/new.gds"' in deck
+    assert 'DRC SUMMARY REPORT "/job/drc.summary"' in deck
+    assert 'LAYOUT SYSTEM GDSII\nLAYOUT WINDOW 0 0 1 1' in deck
+    assert deck.count('DRC MAXIMUM RESULTS') == 1
+
+
 @pytest.fixture
 def tech():
     return TechnologyProfile(id='test',label='Foreign PDK',native_fingerprint='test-fp',dbu_per_micron=2000,grid=2,
@@ -30,6 +43,33 @@ def rect(x,y,xx,yy,layer='A'):return Shape(kind='rect',lpp=(layer,'drawing'),bbo
 def profile(tech,*rules,**kw):return DrcProfile(id='test',technology_fingerprint=tech.native_fingerprint,rules=tuple(rules),**kw)
 def rule(kind,value=.2,layer='A',**kw):return Rule(id=kind+'_'+layer,kind=kind,layer=layer,value=value,**kw)
 ROI=Region(bbox=((-10000,-10000),(10000,10000)))
+
+
+def test_magic_full_deck_report_converts_and_scopes_native_markers():
+    from base64 import b64encode
+    from colayout_lite.drc.magic import parse as parse_magic
+    from colayout_lite.drc.waivers import WaiverPolicy, assess
+
+    reason = 'Metal1 width < 0.14um (met1.1)'
+    encoded = b64encode(reason.encode()).decode()
+    report = ('amp\t200\t2\t0\t0\t2000\t2000\n'
+              f'{encoded}\t2\t4\t8\t20\n'
+              f'{encoded}\t1001\t200\t1009\t300\n'
+              'COLAYOUT_MAGIC_DRC_COMPLETE\n')
+    markers, geometry, counts, truncated, bounds, native_count = parse_magic(report, 'amp', ROI, 2000, 10, 10)
+    assert bounds == ((0, 0), (20000, 20000)) and native_count == 2
+    assert len(markers) == 1 and not truncated
+    assert markers[0].bbox == ((20, 40), (80, 200)) and geometry[0].bounds == (20, 40, 80, 200)
+    assert markers[0].rule_id == 'met1.1' and markers[0].message == reason
+    assert counts == {'met1.1': {'stored': 1, 'reported': 1}}
+    policy = WaiverPolicy(technology_fingerprint='test-fp')
+    result = assess([(markers[0].id, markers[0].rule_id, reason)], policy, 'magic', {'rule_deck_executed': True})
+    assert result['coverage_complete'] and not result['passed']
+    assert assess([], policy, 'magic', {'rule_deck_executed': True})['passed']
+    assert not assess([], policy, 'magic', {'rule_deck_executed': True, 'truncated': True})['passed']
+    for invalid in (report.rsplit('\n', 2)[0], report.replace('amp\t', 'wrong\t', 1)):
+        with pytest.raises(LiteError, match='DRC_MAGIC_REPORT_INVALID'):
+            parse_magic(invalid, 'amp', ROI, 2000, 10, 10)
 
 
 @pytest.mark.parametrize('kind,value,geometry,count',[

@@ -10,7 +10,7 @@ CoLayout gratefully acknowledges [Virtuoso Bridge Lite](https://github.com/Arcad
 - Pinned commit: 93be53e17da95913e1b252ceaf6e367050f2dc51 (package 0.8.0)
 - Archive URL and SHA-256: [lock file (JSON)](../../dependencies/bridge-lock.json)
 - Original MIT attribution: [preserved license](../../LICENSES/virtuoso-bridge-lite-MIT.txt)
-- Local modification: [Windows patch (source diff)](../../dependencies/patches/windows-pid-probe.patch), Windows process liveness probing only.
+- The [Windows PID patch](../../dependencies/patches/windows-pid-probe.patch) handles process liveness checks. The [IC615 loader patch](../../dependencies/patches/ic615-bridge-loader.patch) uses the fields' default callbacks and starts the daemon with Python's own unbuffered flag.
 
 On Windows, os.kill(pid, 0) is not a safe Unix-style existence probe. The patch uses a read-only process query/GetExitCodeProcess path; the POSIX path is unchanged. It changes no wire protocol or Virtuoso operation. The patch contains upstream context and remains covered by the upstream MIT notice.
 

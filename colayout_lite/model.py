@@ -129,8 +129,16 @@ class Shape(Record):
                 elif name in VIA_PAIRS:
                     if not isinstance(value, (list, tuple)) or len(value) != 2: raise ValueError('Via pair needs x/y')
                     for v in value: checked_int(v, name)
-                    if name.endswith('Enc') or name == 'cutSpacing':
-                        if min(value) < 0: raise ValueError('Negative via enclosure/spacing')
+                    if name.endswith('Enc') and min(value) < 0:
+                        raise ValueError('Negative via enclosure')
+                    if name == 'cutSpacing':
+                        # IC615 techfiles can use a zero-pitch sentinel on an
+                        # axis with one cut. Preserve it on native readback.
+                        for spacing, count, dimension in zip(value, ('cutColumns','cutRows'),
+                                                            ('cutWidth','cutHeight')):
+                            if spacing < 0 and (self.via_parameters.get(count) != 1 or
+                                    self.via_parameters.get(dimension) != -spacing):
+                                raise ValueError('Negative spacing needs a single cut and zero pitch')
                 else: raise ValueError('Unsupported via parameter: ' + name)
             return self
         if not self.lpp or not all(self.lpp): raise ValueError('Shape needs layer/purpose')

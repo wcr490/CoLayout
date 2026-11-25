@@ -257,6 +257,11 @@ class Window(QMainWindow):
                         self.activity.record('同步结果待核对',recovery_message(pending))
                 except Exception as exc:
                     self.activity.record('同步状态读取失败，请先核对持久状态。',str(exc))
+        if 'Bridge authentication failed:' in str(result[0]):
+            # The tunnel may have been restored after this client was created.
+            # Recreate the client on the next user action, after checking any
+            # durable pending transaction above.
+            self.adapter = None
         self.controls()
 
     def show_manual_drc(self):

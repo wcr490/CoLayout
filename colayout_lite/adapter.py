@@ -307,9 +307,13 @@ class Adapter:
         self.save(result)
         return result, p
 
+    @serialized_adapter
     def refresh(self, w):
         if w.operations:
             raise LiteError("LOCAL_DRAFT_EXISTS")
+        self._require_settled(w)
+        from .clone_identity import repair_for_refresh
+        repaired = repair_for_refresh(self.native, w)
         self.native.call("ltPrepare", w.baseline.library, w.baseline.cell, uuid4().hex)
         source = w.circuit.source if w.circuit else None
         schematic = (source.library, source.cell, source.view) if source else None
@@ -332,9 +336,10 @@ class Adapter:
         )
         from .regions.import_ownership import assign_new_objects
         result, imported_memberships = assign_new_objects(w, result, profile)
-        if imported_memberships:
+        if imported_memberships or repaired:
             result = result.model_copy(update={'last_result': {'status': 'refreshed',
-                'imported_region_memberships': imported_memberships}})
+                'imported_region_memberships': imported_memberships,
+                **({'repaired_clone_ids': repaired} if repaired else {})}})
         from .regions.constraints import validate_workspace
         validate_workspace(result,profile)
         self.save(result)

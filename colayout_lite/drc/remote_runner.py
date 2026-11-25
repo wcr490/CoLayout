@@ -35,7 +35,9 @@ def main():
         return True
     try:
         waived=validate_windows(manifest.get('waive_regions_um',[]))
-        for key,sha in [('deck_path','deck_sha256'),('layer_map','layer_map_sha256')]:
+        sources=[('layer_map','layer_map_sha256')]
+        if not manifest.get('export_only'):sources.append(('deck_path','deck_sha256'))
+        for key,sha in sources:
             actual_hash=hashlib.sha256(open(config[key],'rb').read()).hexdigest()
             if config.get(sha):
                 assert actual_hash==config[sha],key+' changed since configuration'
@@ -43,6 +45,7 @@ def main():
         gds=os.path.join(folder,'layout.gds')
         command=[config['strmout'],'-library',manifest['library'],'-topCell',manifest['cell'],'-view','layout',
             '-strmFile',gds,'-layerMap',config['layer_map'],'-logFile',os.path.join(folder,'xstream.log'),'-runDir',folder]
+        if manifest.get('export_only'):command.extend(('-case','preserve'))
         if not execute(command,'export'):return
         if not os.path.isfile(gds) or os.path.getsize(gds)==0:raise RuntimeError('XStream did not produce GDS')
         # The client validates XStream's log and dependency counters before permitting DRC.
@@ -52,6 +55,8 @@ def main():
             if os.path.exists(os.path.join(folder,'cancel.flag')):state.update(status='cancelled');write(path,state);return
             if time.time()-started>config['timeout_seconds']:raise RuntimeError('export verification timeout')
             time.sleep(.25)
+        if manifest.get('export_only'):
+            state.update(status='completed',phase='completed');write(path,state);return
         # Preserve foundry deck bytes (older decks contain Latin-1 comments).
         data=open(config['deck_path'],encoding='latin-1').read()
         data=build_deck(data,gds,manifest['cell'],folder,manifest['window_um'],config['max_results_per_rule'],waived)

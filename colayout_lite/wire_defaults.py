@@ -10,7 +10,7 @@ def metal_stack(profile,explicit=None):
     edges={(v['layer1'],v['layer2']) for v in profile.vias.values() if v.get('layer1') in metals and v.get('layer2') in metals}
     if explicit:
         order=list(explicit)
-        if len(order)<2 or len(set(order))!=len(order) or any((a,b) not in edges for a,b in zip(order,order[1:])):raise LiteError('INVALID_METAL_STACK')
+        if len(order)<2 or len(set(order))!=len(order) or any((a,b) not in edges and (b,a) not in edges for a,b in zip(order,order[1:])):raise LiteError('INVALID_METAL_STACK')
         return order
     # Only connected routing metals; unrelated metal-purpose markers are not
     # sorted into a fictitious stack. Branches still require explicit mapping.
