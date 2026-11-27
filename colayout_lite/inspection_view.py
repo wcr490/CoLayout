@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import OrderedDict
 from .theme import palette,alpha,NET_ACCENTS,net_fill
 from .pin_projection import prepared_record,facts,PinFrameCache
+from .view_scope import FULL_PEEK,peek_depth
 
 
 def polygon_path(geometry):
@@ -89,7 +90,7 @@ class InspectionView:
     def state_key(self):
         e=self.window.editor
         source=self.workspace() if e else None
-        return (id(source.baseline),source.id,source.revision,e.scope_id,self.window.canvas.blackbox_peek>0,id(e),id(e.profile),id(source)) if e else None
+        return (id(source.baseline),source.id,source.revision,e.scope_id,peek_depth(self.window.canvas.blackbox_peek),id(e),id(e.profile),id(source)) if e else None
 
     def refresh(self):
         w=self.window
@@ -108,7 +109,7 @@ class InspectionView:
         # their unchanged PIN projection cached while the physical graph above
         # still uses the candidate workspace and is invalidated on every switch.
         context=(w.editor.w,w.editor.profile)
-        view_key=(w.editor.scope_id,w.canvas.blackbox_peek>0)
+        view_key=(w.editor.scope_id,peek_depth(w.canvas.blackbox_peek))
         from .inspection_data import pin_view_signature
         signature=pin_view_signature(*context,*view_key)
         previous=self._pin_sources.get(view_key)
@@ -185,7 +186,7 @@ class InspectionView:
         from .view_scope import view_scope
         from .conduction_rules import ConductionRules
         rules=ConductionRules(w.editor.profile)
-        objects=projected(w.editor.w);visible=view_scope(w.editor.w,w.editor.scope_id,w.canvas.blackbox_peek>0)
+        objects=projected(w.editor.w);visible=view_scope(w.editor.w,w.editor.scope_id,peek_depth(w.canvas.blackbox_peek))
         for item in w.canvas.items(point):
             source=item;uid=item.data(0)
             while item is not None and uid is None:
@@ -226,7 +227,7 @@ class InspectionView:
         e=self.window.editor
         if not e or not self.pending:return
         self._query_key=self.state_key()
-        self._future=self._executor.submit(build_scope_graph,self.workspace(),e.profile,e.scope_id,self.window.canvas.blackbox_peek>0)
+        self._future=self._executor.submit(build_scope_graph,self.workspace(),e.profile,e.scope_id,peek_depth(self.window.canvas.blackbox_peek))
         self._timer.start();self.window.status.setText('正在计算本地连通关系；可继续拖动和缩放…')
 
     def _poll(self):
@@ -252,7 +253,8 @@ class InspectionView:
         self.conflict_points=terminals(self.graph,self.trace)
         message=self.trace['message']+' · 同网目标统一高亮；同时高亮不代表物理已连通；Esc 清除'
         if self.conflict_points:message+=' · × 标记冲突端口，不代表实际短接位置'
-        if self.window.canvas.blackbox_peek:message+=' · 已包含透视的一层，深层黑盒仍止于接口'
+        if self.window.canvas.blackbox_peek==FULL_PEEK:message+=' · 已包含当前范围内全部本地操作区的可见网络'
+        elif self.window.canvas.blackbox_peek:message+=' · 已包含透视的一层，深层黑盒仍止于接口'
         self.window.status.setText(message);self.window.canvas.viewport().update()
 
     def paint(self,painter):

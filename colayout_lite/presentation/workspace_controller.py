@@ -143,7 +143,7 @@ class WorkspaceController:
         from ..inspection_data import prime_pin_geometry
 
         prime_pin_geometry(host.editor.w, host.editor.profile)
-        host.canvas.prime_vector_records(lambda uid: host.groups[uid].childItems())
+        host.canvas.prime_vector_records(lambda uid: host.groups[uid].childItems() if uid in host.groups else [])
         host._painting = False
         host.controls()
         host.status.setText(

@@ -71,6 +71,8 @@ For an unknown request outcome, preserve the original request ID/body and pendin
 
 Shortcuts are configurable in the UI. Text fields keep text-editing behavior. Panel buttons toggle their corresponding panels; auto-routing is available through View rather than the main toolbar.
 
+View → Module peek offers four modes: opaque, one-layer translucent, one-layer transparent and full peek. Full peek exposes local regions, devices, conductors and PINs at every depth below the current scope. Nested geometry supports viewing and net highlighting; enter the corresponding region to edit subject to the existing permissions.
+
 ---
 
 [简体中文](../zh/usage.md) | **English** · [Project home](../../README.en.md) · [Documentation](index.md)

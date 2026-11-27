@@ -16,6 +16,10 @@ Start the configured virtual machine, log into its desktop and launch Virtuoso i
 ./tools/project.sh status
 ~~~
 
+`./tools/project.sh` is equivalent to `./tools/project.sh start` and waits for the APP to become ready. Use the explicit `status` command to query a running APP.
+
+On Wayland desktops with XWayland, the launcher defaults to Qt's `xcb` platform for popup-menu compatibility. Set `QT_QPA_PLATFORM` explicitly to select another backend.
+
 If multiple CIWs are listed, pass `connect --window` with the ID that matches your guest project directory and log. Add `--bootstrap` for the first Bridge load in a fresh CIW. Check the reported process and project directory.
 
 For paired import in IC615, open the matching schematic in Virtuoso and use Launch → Layout XL → Open Existing. Select the matching layout and save it before pulling into CoLayout. The importer uses native Layout XL bindings and its Check Against Source report. Routing targets come from the layout.

@@ -1,6 +1,14 @@
 """One display/query boundary for local boxes. Transparency never changes ownership."""
+from collections import defaultdict
 from dataclasses import dataclass
 from .regions.query import children,owner_map
+
+FULL_PEEK=3
+
+
+def peek_depth(mode):
+    # The two single-layer opacity modes share the same PIN and graph inputs.
+    return FULL_PEEK if mode==FULL_PEEK else bool(mode)
 
 
 @dataclass(frozen=True)
@@ -16,8 +24,18 @@ class ViewScope:
 
 def view_scope(w,scope,peek=False):
     direct=tuple(children(w,scope))
-    nested=tuple(c for r in direct for c in children(w,r.id)) if peek else ()
-    return ViewScope(direct,nested,owner_map(w),frozenset([scope]+([r.id for r in direct] if peek else [])))
+    if peek==FULL_PEEK:
+        by_parent=defaultdict(list)
+        for region in w.local_data.regions.values():
+            by_parent[region.parent_id].append(region)
+        opened=list(direct)
+        for region in opened:
+            opened.extend(by_parent[region.id])
+        nested=tuple(opened[len(direct):])
+    else:
+        opened=list(direct) if peek else []
+        nested=tuple(c for r in opened for c in children(w,r.id))
+    return ViewScope(direct,nested,owner_map(w),frozenset([scope]+[r.id for r in opened]))
 
 
 def visible_geometry(w,p,scope,peek=False,*,uids=None,objects=None):

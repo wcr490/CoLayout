@@ -80,7 +80,7 @@ class ShortcutManager(QObject):
         fields={key:QKeySequenceEdit(QKeySequence(self.values[key])) for key in KEY_ACTIONS}
         for key,label in KEY_ACTIONS.items():form.addRow(label,fields[key])
         wheel=QComboBox();wheel.addItems(WHEEL_MODIFIERS);wheel.setCurrentText(self.values['peek'])
-        form.addRow('三档透视（修饰键 + 滚轮）',wheel)
+        form.addRow('四档透视（修饰键 + 滚轮）',wheel)
         message=QLabel('输入框内仍是文字编辑。Delete / Backspace 删除当层互连、保护环、定位框和禁布区；操作区只能解散。Esc 取消操作。');message.setWordWrap(True);layout.addWidget(message)
         reset=QPushButton('恢复默认');layout.addWidget(reset)
         reset.clicked.connect(lambda:([field.setKeySequence(QKeySequence(DEFAULTS[key])) for key,field in fields.items()],wheel.setCurrentText(DEFAULTS['peek'])))

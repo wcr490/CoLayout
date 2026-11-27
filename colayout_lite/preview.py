@@ -1,6 +1,6 @@
 """Sharp vector command cache. Camera motion never scales a rendered bitmap."""
 import time
-from collections import OrderedDict
+from collections import OrderedDict,deque
 from PySide6.QtCore import Qt,QTimer,Signal
 from PySide6.QtGui import QPainter,QColor,QPen,QPalette
 from PySide6.QtWidgets import QGraphicsView,QStyleOptionGraphicsItem
@@ -26,6 +26,8 @@ class PreviewView(QGraphicsView):
         self.drag_visual=None
         self._scope_cache=OrderedDict();self._scope_context=None;self._scope_key=None;self.scope_cache_hits=0
         self._build_timer=QTimer(self);self._build_timer.setSingleShot(True);self._build_timer.timeout.connect(self.prepare_preview)
+        self._prime_timer=QTimer(self);self._prime_timer.setInterval(25);self._prime_timer.timeout.connect(self._prime_batch)
+        self._prime_owners=deque();self._prime_provider=None;self._prime_compiler=None
         self.preview_stats={'vector_frames':0,'batch_frames':0,'raster_frames':0,'invalidations':0,'build_ms':[],'bytes':0,'compiled_batches':0,'drawn_batches':0,
                             'translated_owners':0,'translation_ms':[]}
         scene.selectionChanged.connect(self.refresh_selection)
@@ -99,9 +101,23 @@ class PreviewView(QGraphicsView):
         self._scope_key=key;self.viewport().update()
 
     def prime_vector_records(self,provider):
+        self.stop_priming()
         if not self.preview_enabled or not self.large_scene or self.owner_ids is None:return
-        compiler=VectorCache(self.scene().itemsBoundingRect())
-        for uid in self.owner_ids():self._records.rows(uid,provider(uid),compiler)
+        self._prime_owners=deque(self.owner_ids());self._prime_provider=provider
+        self._prime_compiler=VectorCache(self.scene().itemsBoundingRect())
+        self._prime_timer.start()
+
+    def stop_priming(self):
+        self._prime_timer.stop();self._prime_owners.clear();self._prime_provider=None;self._prime_compiler=None
+
+    def _prime_batch(self):
+        if not self.preview_enabled or not self.large_scene:
+            self.stop_priming();return
+        deadline=time.perf_counter()+.006
+        while self._prime_owners and time.perf_counter()<deadline:
+            uid=self._prime_owners.popleft();items=self._prime_provider(uid)
+            if items:self._records.rows(uid,items,self._prime_compiler)
+        if not self._prime_owners:self.stop_priming()
 
     def wheel_activity(self):
         # No old image, deferred refinement or per-zoom cache.

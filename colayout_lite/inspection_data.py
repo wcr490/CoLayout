@@ -119,7 +119,7 @@ def pin_view_signature(w,p,scope,peek=False):
 
 
 def scope_pins(w,p,scope,peek=False):
-    """Current level, optionally exposing exactly one local module level."""
+    """PINs of the current level and the selected local hierarchy depth."""
     from .view_scope import view_scope
     view=view_scope(w,scope,peek)
     uids={u for u in projected(w) if view.visible(u,w.baseline.text_owners)}

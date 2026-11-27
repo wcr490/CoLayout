@@ -81,7 +81,7 @@
 
 ## 开始使用
 
-Ubuntu 宿主机可用 `./setup.sh` 安装，用 `./tools/project.sh start` 启动。IC615 虚拟机的接入与恢复步骤见[Linux 与 IC615](docs/zh/linux-ic615.md)。
+Ubuntu 宿主机可用 `./setup.sh` 安装，用 `./tools/project.sh` 启动。IC615 虚拟机的接入与恢复步骤见[Linux 与 IC615](docs/zh/linux-ic615.md)。
 
 新开对话时可使用[初始化提示词模板](docs/zh/setup-prompt.md)，填写自己的目录、服务器和 SSH 用户名。
 

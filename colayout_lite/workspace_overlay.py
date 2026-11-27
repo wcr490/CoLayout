@@ -136,7 +136,7 @@ def refresh(window):
             background.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable,selectable)
             background.setAcceptedMouseButtons(Qt.MouseButton.LeftButton if selectable else Qt.MouseButton.NoButton)
             # Hit testing uses full bounds even when the visible fill is absent.
-            opacity=1.0 if opaque else (1.0,.3,0.0)[window.canvas.blackbox_peek]
+            opacity=1.0 if opaque else (1.0,.3,0.0,0.0)[window.canvas.blackbox_peek]
             if working:
                 # A fixed warm glow signals a real working session. It is a
                 # brush, not an animation or an additional geometry/cache pass.
@@ -155,7 +155,7 @@ def refresh(window):
     if scope not in local.regions:scope=None;window.editor.scope_id=None
     from .view_scope import visible_geometry
     candidates=set(window.groups)|getattr(window,'_deferred_graphics',set())
-    view,visible,context=visible_geometry(window.editor.w,window.editor.profile,scope,window.canvas.blackbox_peek>0,uids=candidates)
+    view,visible,context=visible_geometry(window.editor.w,window.editor.profile,scope,window.canvas.blackbox_peek,uids=candidates)
     ownership=view.owners
     shown=list(view.direct_regions)+list(view.nested_regions)
     peeked={uid for uid in visible-context if ownership.get(window.editor.w.baseline.text_owners.get(uid,uid))!=scope}
@@ -209,7 +209,7 @@ def refresh(window):
         color=colors.working_border if session else colors.local_border
         tip=f'{region.name}\nID: {region.id}\n{region.note}'
         if session:tip+=f'\n{session.owner} 正在工作 · 本操作层级已锁定'
-        rect(region.bbox,color,tip,region.id,filled=region.id!=scope,opaque=region in view.nested_regions,
+        rect(region.bbox,color,tip,region.id,filled=region.id!=scope,opaque=region.id not in view.open_scopes,
              selectable=region.parent_id==scope,working=bool(session),module=True)
         if session:suffix=' · '+session.owner+' 工作中'
         elif colors.name=='compact':suffix=''

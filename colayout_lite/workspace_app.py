@@ -151,7 +151,7 @@ def main():
     from .paths import ROOT
     import os
     watchdog=UiWatchdog(app,ROOT/'artifacts/lite/diagnostics'/f'{os.getpid()}-ui-stall.log')
-    window.showMaximized();QTimer.singleShot(250,window.focus_initial)
+    window.showMaximized();QTimer.singleShot(0,window.focus_initial)
     try:app.exec()
     finally:watchdog.stop()
 

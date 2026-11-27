@@ -18,7 +18,7 @@ CoLayout is a complementary layout tool, not a replacement for foundry sign-off 
 
 ## Copy a prompt to get started
 
-On Ubuntu, use `./setup.sh` and `./tools/project.sh start`. See the [Linux and IC615 guide](docs/en/linux-ic615.md) for the VirtualBox workflow.
+On Ubuntu, use `./setup.sh` and `./tools/project.sh` to install and start the APP. See the [Linux and IC615 guide](docs/en/linux-ic615.md) for the VirtualBox workflow.
 
 Use the setup prompt for the first deployment. Once the application is ready, open a separate conversation in the generated client folder and use the layout-agent prompt.
 

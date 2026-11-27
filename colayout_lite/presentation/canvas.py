@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt, Signal, QRect, QPointF, QEvent
 from PySide6.QtGui import QColor, QPainter, QContextMenuEvent
 from PySide6.QtWidgets import QApplication, QGraphicsView
 from ..preview import PreviewView
+from ..view_scope import FULL_PEEK
 
 
 class Canvas(PreviewView):
@@ -78,7 +79,7 @@ class Canvas(PreviewView):
             self.human.cancel()
             self._normal_press = None
         if event.modifiers() == self.peek_modifiers:
-            level = max(0, min(2, self.blackbox_peek + (-1 if delta > 0 else 1)))
+            level = max(0, min(FULL_PEEK, self.blackbox_peek + (-1 if delta > 0 else 1)))
             if level != self.blackbox_peek:
                 self.blackbox_peek = level
                 self.peek_changed.emit(level)

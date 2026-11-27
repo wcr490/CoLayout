@@ -111,7 +111,7 @@ class Window(QMainWindow):
         self.region_dock.setWidget(self.region_panel);self.region_dock.setMinimumWidth(420)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea,self.region_dock);self.region_dock.hide()
         self.region_button=QCheckBox('操作区工具');viewbar.addWidget(self.region_button)
-        self.region_button.setToolTip('显示/隐藏操作区与本地层次。Ctrl+E 返回上层；Ctrl+滚轮切换黑盒三档透视。')
+        self.region_button.setToolTip('显示/隐藏操作区与本地层次。Ctrl+E 返回上层；Ctrl+滚轮切换黑盒四档透视。')
         self.region_button.toggled.connect(self.region_dock.setVisible)
         self.region_dock.visibilityChanged.connect(self.region_button.setChecked)
         self.canvas.peek_changed.connect(self.change_blackbox_peek)
@@ -137,7 +137,7 @@ class Window(QMainWindow):
     def change_blackbox_peek(self,level):
         self.refresh_workspace_overlay()
         modifier=self.shortcuts.values['peek'] if hasattr(self,'shortcuts') else 'Ctrl'
-        self.status.setText('本地黑盒：'+('不透明','半透明','透视')[level]+' · '+modifier+'+滚轮切换，仅影响显示')
+        self.status.setText('本地黑盒：'+('不透明','半透明','透视','全部透视')[level]+' · '+modifier+'+滚轮切换，仅影响显示')
 
     def native(self):
         if not getattr(self,'remote_enabled',True):raise LiteError('OFFLINE_TRIAL','当前窗口是离线试用副本。请通过“启动CoLayout工作区.cmd”打开正式工作区使用通信。')
@@ -536,6 +536,7 @@ class Window(QMainWindow):
         if self._editor_unsubscribe:self._editor_unsubscribe();self._editor_unsubscribe=None
         if self._work_unsubscribe:self._work_unsubscribe();self._work_unsubscribe=None
         if hasattr(self,'inspection'):self.inspection.close()
+        self.canvas.stop_priming()
         if hasattr(self,'shortcuts'):self.shortcuts.close()
         if hasattr(self,'selection_ui') and not self.selection_ui._closed:self.selection_ui.close()
         from .app_identity import clear_window

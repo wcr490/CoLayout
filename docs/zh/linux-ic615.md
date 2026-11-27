@@ -16,6 +16,10 @@ CoLayout 桌面与本地版图 Agent API 运行在 Ubuntu。Virtuoso、OA 库、
 ./tools/project.sh status
 ~~~
 
+`./tools/project.sh` 与 `./tools/project.sh start` 等价，会等待 APP 服务就绪。`status` 参数用于查询已运行的 APP。
+
+在提供 XWayland 的 Wayland 桌面上，启动器默认使用 Qt 的 `xcb` 后端，以保持弹出菜单兼容性。需要测试其他后端时可显式设置 `QT_QPA_PLATFORM`。
+
 `windows` 有多个 CIW 时，使用 `connect --window <返回的 CIW ID>`，选择与目标工程目录和日志匹配的窗口。该 CIW 新启动且尚未加载 Bridge 时，首次连接追加 `--bootstrap`。核对连接返回的进程和来宾工程目录。
 
 IC615 的常规配对导入需要 Layout XL 窗口。打开与目标对应的原理图，在 Virtuoso 选择 Launch → Layout XL → Open Existing，选中同一 layout。保存设计，再从 CoLayout 拉取。IC615 使用 Layout XL 的实际实例绑定和 Check Against Source 报告。应用中的网络来自 Layout。

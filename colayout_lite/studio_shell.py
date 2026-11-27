@@ -3,7 +3,7 @@
 The production canvas-first workspace shell.
 All panels share one canvas, editor and history.
 """
-from PySide6.QtCore import Qt,QObject,QSize,QSignalBlocker
+from PySide6.QtCore import Qt,QObject,QSize,QSignalBlocker,QPoint
 from PySide6.QtGui import QAction,QActionGroup,QColor,QBrush
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QToolButton,QMenu,QSplitter,QComboBox,QToolBar,
     QSizePolicy,QGraphicsRectItem,QFrame,QGraphicsView,QDockWidget)
@@ -38,10 +38,14 @@ class StudioShell(QObject):
         self.setup_presentation()
 
     def menu_button(self,title,key):
-        button=QToolButton();button.setText(title);button.setObjectName('compactMenuButton')
-        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        menu=QMenu(button);menu.setObjectName('compactMenu_'+key);button.setMenu(menu)
+        button=QToolButton();button.setText(title+' ▾');button.setAccessibleName(title);button.setObjectName('compactMenuButton')
+        menu=QMenu(button);menu.setObjectName('compactMenu_'+key);self.attach_popup(button,menu)
         self.toolbar.addWidget(button);self.menus[key]=menu;return menu
+
+    @staticmethod
+    def attach_popup(button,menu):
+        # Open after the click has completed and keep the main event loop free.
+        button.clicked.connect(lambda checked=False:menu.popup(button.mapToGlobal(QPoint(0,button.height()))))
 
     def add_actions(self,menu,keys):
         for key in keys:
@@ -76,7 +80,7 @@ class StudioShell(QObject):
         self.check_action(view,'显示过孔',self.window.cuts);self.check_action(view,'原生纹理',self.window.pattern)
         self.check_action(view,'选择对象时 DIM',self.window.selection_ui.dim_box)
         peek=view.addMenu('模块透视');self.peek_group=QActionGroup(self);self.peek_group.setExclusive(True);self.peek_actions=[]
-        for i,label in enumerate(('不透明','半透明 · 只展开一层','透明 · 只展开一层')):
+        for i,label in enumerate(('不透明','半透明 · 只展开一层','透明 · 只展开一层','全部透视')):
             action=peek.addAction(label);action.setCheckable(True);self.peek_group.addAction(action)
             action.triggered.connect(lambda checked=False,index=i:self.set_peek(index));self.peek_actions.append(action)
         check=self.menu_button('检查','check');self.add_actions(check,('region_drc_local','region_drc_remote',None,'clear_net',None,'circuit','activity'))
@@ -132,7 +136,7 @@ class StudioShell(QObject):
         up=QToolButton();up.setDefaultAction(self.commands.actions['up']);up.setObjectName('compactIconButton')
         up.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly);row.addWidget(up)
         self.location=QToolButton();self.location.setObjectName('compactMenuButton');self.location.setMaximumWidth(280)
-        self.location.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup);self.location_menu=QMenu(self.location);self.location.setMenu(self.location_menu);row.addWidget(self.location)
+        self.location_menu=QMenu(self.location);self.attach_popup(self.location,self.location_menu);row.addWidget(self.location)
         self.status=ElidedLabel();self.status.setObjectName('compactSubtitle');row.addWidget(self.status,1)
         details=QToolButton();details.setText('详情');details.setToolTip('查看并复制完整操作记录');details.clicked.connect(self.window.activity.show);row.addWidget(details)
         self.summary=QLabel();self.summary.setObjectName('compactSelection');row.addWidget(self.summary)
@@ -227,7 +231,7 @@ class StudioShell(QObject):
             region=e.w.local_data.regions[scope];trail.append((scope,region.name));scope=region.parent_id
         trail=[(None,'顶层'),*reversed(trail)];key=tuple(trail)
         if key==self._crumb_key:return
-        self._crumb_key=key;self.location_menu.clear();self.location.setText(trail[-1][1]);self.location.setToolTip(' › '.join(name for uid,name in trail))
+        self._crumb_key=key;self.location_menu.clear();self.location.setText(trail[-1][1]+' ▾');self.location.setToolTip(' › '.join(name for uid,name in trail))
         for uid,title in trail:
             action=self.location_menu.addAction(title);action.setCheckable(True);action.setChecked(uid==e.scope_id)
             action.triggered.connect(lambda checked=False,u=uid:self.window.region_panel.navigate(lambda:self.window.region_panel._set_scope(u)))

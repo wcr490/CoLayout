@@ -1,6 +1,6 @@
 """Certified translation reuse must agree with a fresh vector compilation."""
 import pytest
-from PySide6.QtCore import Qt,QPointF,QRectF
+from PySide6.QtCore import Qt,QPointF,QRectF,QEventLoop,QTimer
 from PySide6.QtGui import QBrush,QColor,QFont,QImage,QPainter,QPen,QTransform
 from PySide6.QtWidgets import QApplication,QGraphicsItemGroup,QGraphicsScene
 
@@ -129,3 +129,24 @@ def test_unknown_owner_reloads_and_full_invalidation_ignores_translation(preview
     assert view._vectors is None
     view.prepare_preview();assert view._vectors is not cache
     assert pixels(view._vectors)==pixels(cache_for(rows))
+
+
+def test_hidden_vector_priming_yields_to_the_event_loop_and_handles_removed_owners(preview):
+    view,group,rows=preview
+    _,hidden=figures(view.scene(),QTransform.fromTranslate(110,20))
+    rows['hidden']=hidden;rows['removed']=hidden
+    calls=[]
+    def provider(uid):
+        calls.append(uid)
+        return rows.get(uid,[])
+
+    view.prime_vector_records(provider)
+    assert calls==[]
+    rows.pop('removed')
+    loop=QEventLoop();poll=QTimer();poll.setInterval(10)
+    poll.timeout.connect(lambda:loop.quit() if not view._prime_timer.isActive() else None)
+    timeout=QTimer();timeout.setSingleShot(True);timeout.timeout.connect(loop.quit)
+    poll.start();timeout.start(1000);loop.exec();poll.stop();timeout.stop()
+    assert not view._prime_timer.isActive()
+    assert set(calls)=={'a','hidden','removed'}
+    assert 'hidden' in view._records.entries and 'removed' not in view._records.entries
